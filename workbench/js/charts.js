@@ -1,4 +1,6 @@
-// Real-time Telemetry Strip Charts (Voltage, Current, Temperature, SOC) + CSV Export
+// Real-time Multi-Bay (1 to 4 Bays) Telemetry Strip Charts + CSV Export
+
+const BAY_COLORS = ["#2563eb", "#9333ea", "#0d9488", "#d97706"];
 
 export class TelemetryCharts {
   constructor() {
@@ -21,10 +23,20 @@ export class TelemetryCharts {
   push(sample) {
     this.history.push(sample);
     if (this.history.length > this.maxPoints) this.history.shift();
-    this.labels.v.textContent = `${sample.v.toFixed(2)} V`;
-    this.labels.i.textContent = `${sample.i >= 0 ? "+" : ""}${sample.i.toFixed(0)} mA`;
-    this.labels.t.textContent = `${sample.t.toFixed(1)} °C`;
-    this.labels.soc.textContent = `${sample.soc.toFixed(1)} %`;
+
+    const bays = sample.bays && sample.bays.length ? sample.bays : [{ v: sample.v, i: sample.i, t: sample.t, soc: sample.soc }];
+    if (bays.length === 1) {
+      const b = bays[0];
+      this.labels.v.textContent = `${b.v.toFixed(2)} V`;
+      this.labels.i.textContent = `${b.i >= 0 ? "+" : ""}${b.i.toFixed(0)} mA`;
+      this.labels.t.textContent = `${b.t.toFixed(1)} °C`;
+      this.labels.soc.textContent = `${b.soc.toFixed(1)} %`;
+    } else {
+      this.labels.v.textContent = bays.map((b, k) => `B${k + 1}:${b.v.toFixed(2)}V`).join(" ");
+      this.labels.i.textContent = bays.map((b, k) => `B${k + 1}:${b.i >= 0 ? "+" : ""}${Math.round(b.i)}`).join(" ");
+      this.labels.t.textContent = bays.map((b, k) => `B${k + 1}:${b.t.toFixed(0)}°`).join(" ");
+      this.labels.soc.textContent = bays.map((b, k) => `B${k + 1}:${b.soc.toFixed(0)}%`).join(" ");
+    }
     this.drawAll();
   }
 
@@ -35,23 +47,23 @@ export class TelemetryCharts {
   }
 
   drawAll() {
-    this.drawSeries(this.canvases.v, (p) => p.v, 2.8, 4.35, "#2563eb", [
+    this.drawMultiSeries(this.canvases.v, "v", 2.8, 4.35, "#2563eb", [
       { y: 3.98, color: "#16a34a", label: "80%" },
       { y: 4.2, color: "#0ea5e9", label: "4.2V" },
     ]);
-    this.drawSeries(this.canvases.i, (p) => p.i, -600, 1200, "#ea580c", [
+    this.drawMultiSeries(this.canvases.i, "i", -600, 1200, "#ea580c", [
       { y: 0, color: "#94a3b8", label: "0" },
     ]);
-    this.drawSeries(this.canvases.t, (p) => p.t, 15, 75, "#dc2626", [
+    this.drawMultiSeries(this.canvases.t, "t", 15, 75, "#dc2626", [
       { y: 50, color: "#f59e0b", label: "50°" },
       { y: 60, color: "#dc2626", label: "60°" },
     ]);
-    this.drawSeries(this.canvases.soc, (p) => p.soc, 0, 100, "#16a34a", [
+    this.drawMultiSeries(this.canvases.soc, "soc", 0, 100, "#16a34a", [
       { y: 80, color: "#2563eb", label: "80%" },
     ]);
   }
 
-  drawSeries(canvas, getter, minY, maxY, strokeColor, guides = []) {
+  drawMultiSeries(canvas, field, minY, maxY, singleColor, guides = []) {
     if (!canvas) return;
     const rect = canvas.getBoundingClientRect();
     if (rect.width < 10 || rect.height < 10) return;
@@ -70,10 +82,7 @@ export class TelemetryCharts {
     const ch = rect.height;
     ctx.clearRect(0, 0, cw, ch);
 
-    const padL = 6;
-    const padR = 26;
-    const padT = 6;
-    const padB = 6;
+    const padL = 6, padR = 26, padT = 6, padB = 6;
     const plotW = cw - padL - padR;
     const plotH = ch - padT - padB;
 
@@ -82,7 +91,6 @@ export class TelemetryCharts {
       return padT + plotH * (1 - Math.max(0, Math.min(1, frac)));
     };
 
-    // Horizontal threshold guide lines
     ctx.font = "9px monospace";
     for (const g of guides) {
       const gy = toY(g.y);
@@ -108,39 +116,65 @@ export class TelemetryCharts {
       return;
     }
 
-    ctx.strokeStyle = strokeColor;
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    this.history.forEach((pt, idx) => {
-      const x = padL + (idx / (this.maxPoints - 1)) * plotW;
-      const y = toY(getter(pt));
-      if (idx === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    });
-    ctx.stroke();
+    const maxBays = Math.max(1, ...this.history.map((p) => (p.bays ? p.bays.length : 1)));
 
-    // Soft area fill
-    const lastX = padL + ((this.history.length - 1) / (this.maxPoints - 1)) * plotW;
-    ctx.lineTo(lastX, padT + plotH);
-    ctx.lineTo(padL, padT + plotH);
-    ctx.closePath();
-    ctx.fillStyle = strokeColor;
-    ctx.globalAlpha = 0.1;
-    ctx.fill();
+    for (let bIdx = 0; bIdx < maxBays; bIdx++) {
+      const col = maxBays === 1 ? singleColor : BAY_COLORS[bIdx % BAY_COLORS.length];
+      ctx.strokeStyle = col;
+      ctx.lineWidth = bIdx === 0 ? 2 : 1.7;
+      ctx.beginPath();
+      let started = false;
+      this.history.forEach((pt, idx) => {
+        const bObj = pt.bays ? pt.bays[bIdx] : (bIdx === 0 ? pt : null);
+        if (!bObj) return;
+        const x = padL + (idx / (this.maxPoints - 1)) * plotW;
+        const y = toY(bObj[field]);
+        if (!started) {
+          ctx.moveTo(x, y);
+          started = true;
+        } else {
+          ctx.lineTo(x, y);
+        }
+      });
+      if (started) {
+        ctx.stroke();
+        if (maxBays === 1) {
+          const lastX = padL + ((this.history.length - 1) / (this.maxPoints - 1)) * plotW;
+          ctx.lineTo(lastX, padT + plotH);
+          ctx.lineTo(padL, padT + plotH);
+          ctx.closePath();
+          ctx.fillStyle = col;
+          ctx.globalAlpha = 0.1;
+          ctx.fill();
+          ctx.globalAlpha = 1;
+        }
+      }
+    }
     ctx.restore();
   }
 
   exportCsv() {
     if (!this.history.length) return;
-    const rows = ["time_s,voltage_V,current_mA,temp_C,soc_pct,mode"];
+    const maxBays = Math.max(1, ...this.history.map((p) => (p.bays ? p.bays.length : 1)));
+    const header = ["time_s", "mode"];
+    for (let b = 1; b <= maxBays; b++) {
+      header.push(`bay${b}_V`, `bay${b}_mA`, `bay${b}_C`, `bay${b}_SOC`);
+    }
+    const rows = [header.join(",")];
     for (const p of this.history) {
-      rows.push(`${p.tSec.toFixed(1)},${p.v.toFixed(3)},${p.i.toFixed(1)},${p.t.toFixed(2)},${p.soc.toFixed(1)},${p.mode}`);
+      const cols = [p.tSec.toFixed(1), p.mode];
+      for (let b = 0; b < maxBays; b++) {
+        const bo = p.bays ? p.bays[b] : (b === 0 ? p : null);
+        if (bo) cols.push(bo.v.toFixed(3), bo.i.toFixed(1), bo.t.toFixed(2), bo.soc.toFixed(1));
+        else cols.push("", "", "", "");
+      }
+      rows.push(cols.join(","));
     }
     const blob = new Blob([rows.join("\n")], { type: "text/csv" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = "rickshaw-hub-telemetry.csv";
+    a.download = `rickshaw-${maxBays}bay-telemetry.csv`;
     a.click();
     URL.revokeObjectURL(url);
   }

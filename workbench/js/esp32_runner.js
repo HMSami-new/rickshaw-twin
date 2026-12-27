@@ -1,9 +1,9 @@
-// Live Arduino/ESP32 C++ Transpiler & Sandboxed Runtime for RickshawTwin Workbench
-// Allows editing real ESP32 Arduino C++ code in the browser and seeing live hardware changes immediately!
+// Live Arduino/ESP32 C++ Transpiler & Sandboxed Runtime (1-to-4 Bay Ready!)
+// Supports single-bay code out-of-the-box AND multi-bay INA219 (0x40..0x43) + DS18B20 (index 0..3)!
 
 export const DEFAULT_ESP32_CODE = `// ============================================================
-// Smart E-Rickshaw Single-Bay Charging Hub — ESP32 Live Sketch
-// Edit any pin, threshold, LED, Relay, or Serial logic below
+// Smart E-Rickshaw Charging Hub — ESP32 Live Sketch (1–4 Bays)
+// Edit any pin, threshold, LED, Relay, or Multi-Bay logic below
 // and click "Apply & Run" to see changes immediately!
 // ============================================================
 
@@ -12,9 +12,9 @@ export const DEFAULT_ESP32_CODE = `// ==========================================
 #include <OneWire.h>
 #include <DallasTemperature.h>
 
-// --- Pin Assignments (try rewiring a part & changing its pin!) ---
-const int PIN_RELAY_CHG    = 26;  // 5V Charging Relay IN
-const int PIN_MOSFET_DIS   = 27;  // IRLZ44N 10-Ohm Discharge Load Gate
+// --- Bay #1 Pin Assignments (Free pins for Bays 2-4: D2, D5, D12, D15, D16, D17) ---
+const int PIN_RELAY_CHG    = 26;  // 5V Charging Relay IN (Bay 1)
+const int PIN_MOSFET_DIS   = 27;  // IRLZ44N 10-Ohm Discharge Load Gate (Bay 1)
 const int PIN_KSD_TRIP     = 18;  // KSD9700 60C Hardware Thermal Switch
 const int PIN_TP4056_CHRG  = 19;  // TP4056 CHRG (active-LOW)
 const int PIN_TP4056_STDBY = 23;  // TP4056 STDBY (active-LOW)
@@ -118,16 +118,15 @@ void setup() {
   tempSensor.begin();
 
   Serial.println("====================================================");
-  Serial.println("  ESP32 Live Firmware Booted (RickshawTwin Bay #1)");
+  Serial.println("  ESP32 Live Firmware Booted (" + String(getBayCount()) + " Bay(s) Detected)");
   Serial.println("====================================================");
   digitalWrite(PIN_LED_POWER, HIGH);
 
-  // Auto-start Smart 80% Charging Mode
   setMode(MODE_CHARGE_80);
 }
 
 void loop() {
-  // 1. Read Live Sensors over I2C & 1-Wire
+  // 1. Read Bay #1 Sensors over I2C (0x40) & 1-Wire (Index 0)
   float vBus   = ina219.getBusVoltage_V();
   float iMa    = ina219.getCurrent_mA();
   float pMw    = ina219.getPower_mW();
@@ -197,7 +196,6 @@ void loop() {
         setMode(MODE_COMPLETE);
       }
     } else if (currentMode == MODE_DISCHARGE) {
-      // Measure internal resistance R_int = (V_ocv - V_load) / |I|
       if (!rintSampled && (millis() - modeStartMs >= 1000) && iMa < -50.0) {
         float dv = preLoadV - vBus;
         float diA = abs(iMa) / 1000.0;
@@ -233,7 +231,7 @@ void loop() {
     digitalWrite(PIN_LED_FAULT, LOW);
   }
 
-  // 6. Periodic Serial Telemetry
+  // 6. Periodic Serial Telemetry (automatically logs extra Bays 2-4 if wired on 0x41..0x43!)
   if (millis() - lastLogMs >= TELEMETRY_MS) {
     lastLogMs = millis();
     if (tempC >= TEMP_WARN_C && currentMode != MODE_FAULT) {
@@ -246,6 +244,112 @@ void loop() {
       (digitalRead(PIN_RELAY_CHG) == HIGH ? "ON" : "OFF") +
       " | Load=" + (digitalRead(PIN_MOSFET_DIS) == HIGH ? "ON" : "OFF")
     );
+
+    // Automatically log Bays 2..4 if their INA219 (0x41..0x43) is wired to I2C!
+    for (int b = 1; b < 4; b++) {
+      int addr = 0x40 + b;
+      if (ina219At(addr).begin()) {
+        float bv = ina219At(addr).getBusVoltage_V();
+        float bi = ina219At(addr).getCurrent_mA();
+        float bt = tempSensor.getTempCByIndex(b);
+        float bs = estimateSoc(bv, bi);
+        Serial.println(
+          "[BAY" + String(b + 1) + " @0x4" + String(b) + "] V=" + String(bv, 3) +
+          "V | I=" + String(bi, 1) + "mA | T=" + (bt > -50.0 ? String(bt, 1) + "C" : "N/A") +
+          " | SOC=" + String(bs, 1) + "%"
+        );
+      }
+    }
+  }
+}
+`;
+
+export const MULTI_BAY_TEMPLATE = `// ============================================================
+// Multi-Bay (Up to 4 Independent Bays) Smart Hub Controller
+// Wire extra Bays using:
+//   - INA219 I2C addresses: 0x40 (Bay1), 0x41 (Bay2), 0x42 (Bay3), 0x43 (Bay4)
+//   - DS18B20 probes: all share GPIO 4 (1-Wire indices 0, 1, 2, 3)
+//   - Relay IN pins: Bay1=D26, Bay2=D15, Bay3=D12, Bay4=D5
+//   - Discharge MOSFET Gates: Bay1=D27, Bay2=D2, Bay3=D16, Bay4=D17
+// ============================================================
+
+const int RELAY_PINS_0 = 26;
+const int RELAY_PINS_1 = 15;
+const int RELAY_PINS_2 = 12;
+const int RELAY_PINS_3 = 5;
+
+const float SMART_SOC_TARGET = 80.0;
+const float TEMP_CUTOFF_C    = 50.0;
+const int   TELEMETRY_MS     = 1000;
+
+unsigned long lastLogMs = 0;
+
+int getRelayPin(int bayIdx) {
+  if (bayIdx == 0) return RELAY_PINS_0;
+  if (bayIdx == 1) return RELAY_PINS_1;
+  if (bayIdx == 2) return RELAY_PINS_2;
+  return RELAY_PINS_3;
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(25, OUTPUT); // Power LED
+  pinMode(33, OUTPUT); // Charging LED
+  pinMode(32, OUTPUT); // Fault LED
+  for (int i = 0; i < 4; i++) {
+    pinMode(getRelayPin(i), OUTPUT);
+    digitalWrite(getRelayPin(i), HIGH); // Enable all wired bay relays
+  }
+  digitalWrite(25, HIGH);
+  setHubStatus("MULTI_BAY", "NONE");
+  Serial.println("=== 4-Bay Smart Charging Hub Ready (" + String(getBayCount()) + " Bay(s) Active) ===");
+}
+
+void loop() {
+  tempSensor.requestTemperatures();
+  bool anyCharging = false;
+  bool anyFault = false;
+
+  for (int i = 0; i < 4; i++) {
+    int addr = 0x40 + i;
+    int rPin = getRelayPin(i);
+    if (!ina219At(addr).begin()) continue;
+
+    float v = ina219At(addr).getBusVoltage_V();
+    float cur = ina219At(addr).getCurrent_mA();
+    float t = tempSensor.getTempCByIndex(i);
+    float soc = estimateSoc(v, cur);
+
+    if (t > -50.0 && t >= TEMP_CUTOFF_C) {
+      digitalWrite(rPin, LOW);
+      anyFault = true;
+    } else if (soc >= SMART_SOC_TARGET) {
+      digitalWrite(rPin, LOW);
+    } else {
+      digitalWrite(rPin, HIGH);
+      if (cur > 20.0) anyCharging = true;
+    }
+  }
+
+  digitalWrite(33, anyCharging ? HIGH : LOW);
+  digitalWrite(32, anyFault ? HIGH : LOW);
+  setHubStatus(anyFault ? "FAULT" : (anyCharging ? "CHARGE_80" : "CHARGE_COMPLETE"), anyFault ? "Bay Overheat" : "NONE");
+
+  if (millis() - lastLogMs >= TELEMETRY_MS) {
+    lastLogMs = millis();
+    for (int i = 0; i < 4; i++) {
+      int addr = 0x40 + i;
+      if (!ina219At(addr).begin()) continue;
+      float v = ina219At(addr).getBusVoltage_V();
+      float cur = ina219At(addr).getCurrent_mA();
+      float t = tempSensor.getTempCByIndex(i);
+      float soc = estimateSoc(v, cur);
+      Serial.println(
+        "[BAY" + String(i + 1) + "] V=" + String(v, 3) + "V | I=" + String(cur, 1) +
+        "mA | T=" + (t > -50.0 ? String(t, 1) + "C" : "N/A") +
+        " | SOC=" + String(soc, 1) + "% | Relay=" + (digitalRead(getRelayPin(i)) ? "ON" : "OFF")
+      );
+    }
   }
 }
 `;
@@ -276,17 +380,16 @@ export const CODE_SNIPPETS = [
     },
   },
   {
-    name: "⚡ Fast 500ms Logs",
-    desc: "Print Serial telemetry twice per second",
-    apply(src) {
-      return src.replace(/TELEMETRY_MS\s*=\s*\d+/, "TELEMETRY_MS       = 500");
+    name: "🔋 4-Bay Controller",
+    desc: "Load Multi-Bay (1–4 Bays) controller sketch using 0x40..0x43 & D26/D15/D12/D5",
+    apply() {
+      return MULTI_BAY_TEMPLATE;
     },
   },
 ];
 
 // Lightweight Arduino-C++ -> JavaScript transpiler
 export function transpileArduinoToJs(cppSource) {
-  // 1. Protect string literals so regexes never touch text inside quotes
   const strings = [];
   let code = cppSource.replace(/"(?:\\.|[^"\\])*"/g, (m) => {
     const idx = strings.length;
@@ -294,19 +397,18 @@ export function transpileArduinoToJs(cppSource) {
     return `__STR_${idx}__`;
   });
 
-  // 2. Strip block & line comments
   code = code.replace(/\/\*[\s\S]*?\*\//g, "");
   code = code.replace(/\/\/[^\n]*/g, "");
 
-  // 3. Remove #include lines; convert #define NAME VAL -> const NAME = VAL;
   code = code.replace(/^\s*#include[^\n]*$/gm, "");
   code = code.replace(/^\s*#define\s+([A-Za-z_]\w*)\s+([^\n]+)$/gm, "const $1 = $2;");
 
-  // 4. Unwrap F(__STR_n__) flash-string macro & float suffixes (3.14f -> 3.14)
+  // Support multi-bay Adafruit_INA219 declarations like: Adafruit_INA219 ina2(0x41);
+  code = code.replace(/\bAdafruit_INA219\s+([A-Za-z_]\w*)\s*\(\s*([^)]+)\s*\)\s*;/g, "const $1 = ina219At($2);");
+
   code = code.replace(/\bF\s*\(\s*(__STR_\d+__)\s*\)/g, "$1");
   code = code.replace(/\b(\d+\.\d+|\d+)f\b/g, "$1");
 
-  // 5. Function declarations: (void|int|float|double|bool|String|unsigned long|uint8_t) fnName(params) {
   const typeRe = "(?:unsigned\\s+long|unsigned\\s+int|long|int|float|double|bool|boolean|char|uint8_t|uint16_t|uint32_t|int16_t|String|void)";
   const fnRe = new RegExp(`\\b${typeRe}\\s+([A-Za-z_]\\w*)\\s*\\(([^)]*)\\)\\s*\\{`, "g");
   code = code.replace(fnRe, (_, fnName, params) => {
@@ -314,27 +416,19 @@ export function transpileArduinoToJs(cppSource) {
       .split(",")
       .map((p) => p.trim())
       .filter(Boolean)
-      .map((p) => {
-        // Strip leading type & const/& from parameter, keep name & optional default
-        const noQual = p.replace(/^(?:const\s+)?(?:unsigned\s+)?[A-Za-z_]\w*\s*[&*]?\s+/, "");
-        return noQual;
-      })
+      .map((p) => p.replace(/^(?:const\s+)?(?:unsigned\s+)?[A-Za-z_]\w*\s*[&*]?\s+/, ""))
       .join(", ");
     return `function ${fnName}(${cleanParams}) {`;
   });
 
-  // 6. Const variable declarations: constexpr / const <type> name = ...
   const constVarRe = new RegExp(`\\b(?:constexpr|const)\\s+${typeRe}\\s+([A-Za-z_]\\w*)`, "g");
   code = code.replace(constVarRe, "const $1");
 
-  // 7. Mutable variable declarations: <type> name = ... or <type> name;
   const mutVarRe = new RegExp(`\\b${typeRe}\\s+([A-Za-z_]\\w*)\\s*(=|;)`, "g");
   code = code.replace(mutVarRe, "let $1 $2");
 
-  // 8. For-loop int/unsigned counters: for (int i = 0; ...)
   code = code.replace(/\bfor\s*\(\s*(?:int|uint8_t|size_t|unsigned\s+int)\s+/g, "for (let ");
 
-  // 9. Restore string literals
   code = code.replace(/__STR_(\d+)__/g, (_, i) => strings[Number(i)]);
 
   return code;
@@ -356,8 +450,9 @@ export function compileArduinoSketch(cppSource) {
     "pinMode", "digitalWrite", "digitalRead", "analogWrite",
     "tone", "noTone", "millis", "delay",
     "constrain", "abs", "fabs", "min", "max", "String",
-    "Serial", "ina219", "tempSensor",
-    "estimateSoc", "setHubStatus", "setRintEstimate",
+    "Serial", "ina219", "ina219At", "ina219_0x40", "ina219_0x41", "ina219_0x42", "ina219_0x43",
+    "tempSensor",
+    "estimateSoc", "getBayCount", "setHubStatus", "setRintEstimate",
     wrapped
   );
   return { factory, jsBody };
@@ -371,7 +466,6 @@ export class Esp32Vm {
     this.compileError = null;
     this.runtimeError = null;
 
-    // Live ESP32 GPIO registers (keyed by GPIO number e.g. 26 -> 0/1)
     this.gpioOut = new Map();
     this.gpioMode = new Map();
     this.serialRxQueue = [];
@@ -431,21 +525,29 @@ export class Esp32Vm {
       readString: () => (this.serialRxQueue.length ? String(this.serialRxQueue.shift()) : ""),
     };
 
-    const ina219Api = {
-      begin: () => hw.isInaConnected(),
-      setCalibration_32V_2A: () => {},
-      getBusVoltage_V: () => hw.getBusVoltageV(),
-      getShuntVoltage_mV: () => hw.getCurrentMa() * 0.1,
-      getCurrent_mA: () => hw.getCurrentMa(),
-      getPower_mW: () => hw.getPowerMw(),
+    const makeInaApi = (addr) => {
+      const hex = typeof addr === "number" ? `0x${addr.toString(16).toLowerCase()}` : String(addr).toLowerCase();
+      return {
+        begin: () => hw.isInaConnectedAt(hex),
+        setCalibration_32V_2A: () => {},
+        getBusVoltage_V: () => hw.getBusVoltageAt(hex),
+        getShuntVoltage_mV: () => hw.getCurrentAt(hex) * 0.1,
+        getCurrent_mA: () => hw.getCurrentAt(hex),
+        getPower_mW: () => hw.getPowerAt(hex),
+      };
     };
+
+    const ina40 = makeInaApi(0x40);
+    const ina41 = makeInaApi(0x41);
+    const ina42 = makeInaApi(0x42);
+    const ina43 = makeInaApi(0x43);
 
     const tempSensorApi = {
       begin: () => {},
       setResolution: () => {},
-      getDeviceCount: () => (hw.isDsConnected() ? 1 : 0),
+      getDeviceCount: () => hw.getDsCount(),
       requestTemperatures: () => {},
-      getTempCByIndex: () => hw.getTempC(),
+      getTempCByIndex: (idx = 0) => hw.getTempCByIndex(idx),
     };
 
     try {
@@ -463,7 +565,7 @@ export class Esp32Vm {
         (pin, freq = 1800, dur = 100) => hw.tone(Number(pin), freq, dur),
         (pin) => hw.noTone(Number(pin)),
         () => hw.millis(),
-        () => {}, // non-blocking in browser simulation
+        () => {},
         (x, a, b) => Math.max(a, Math.min(b, x)),
         (x) => Math.abs(x),
         (x) => Math.abs(x),
@@ -471,9 +573,15 @@ export class Esp32Vm {
         (a, b) => Math.max(a, b),
         ArduinoString,
         SerialApi,
-        ina219Api,
+        ina40,
+        makeInaApi,
+        ina40,
+        ina41,
+        ina42,
+        ina43,
         tempSensorApi,
         (v, i) => hw.estimateSoc(v, i),
+        () => hw.getBayCount(),
         (mode, fault = "NONE") => {
           this.statusMode = String(mode);
           this.statusFault = String(fault);

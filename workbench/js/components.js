@@ -270,10 +270,13 @@ export const COMPONENT_DEFS = {
       { id: "OUT", label: "Switched Out (NC)", x: 124, y: 26 },
       { id: "TRIP", label: "Trip Status (to ESP32)", x: 62, y: 74 },
     ],
-    defaultProps: { tripTemp: 60, forceTrip: false },
+    defaultProps: { tripTemp: 60, forceTrip: false, bayTarget: "auto" },
     render(comp, st) {
-      const tripped = !!(st.ksdTripped || comp.props.forceTrip);
-      const t = st.running ? `${st.cellTemp.toFixed(1)}°C` : `${comp.props.tripTemp}°C NC`;
+      const k = st.ksdById?.[comp.id];
+      const tripped = !!(k ? k.tripped : (st.ksdTripped || comp.props.forceTrip));
+      const tempVal = k ? k.tempC : st.cellTemp;
+      const bayTag = k?.bayNum ? `B${k.bayNum} ` : "";
+      const t = st.running && Number.isFinite(tempVal) ? `${tempVal.toFixed(1)}°C` : `${comp.props.tripTemp}°C NC`;
       return `
         <rect x="2" y="2" width="120" height="68" rx="9" fill="${tripped ? "#7f1d1d" : "#e2e8f0"}" stroke="${tripped ? "#ef4444" : "#64748b"}" stroke-width="1.8" filter="url(#drop-shadow)"/>
         <rect x="14" y="16" width="96" height="24" rx="12" fill="${tripped ? "#991b1b" : "#cbd5e1"}" stroke="#475569" stroke-width="1.2"/>
@@ -284,7 +287,7 @@ export const COMPONENT_DEFS = {
             ? `<line x1="34" y1="28" x2="84" y2="17" stroke="#fef08a" stroke-width="2.5" stroke-linecap="round"/>`
             : `<line x1="34" y1="28" x2="90" y2="28" stroke="#16a34a" stroke-width="2.5" stroke-linecap="round"/>`
         }
-        <text x="62" y="12" text-anchor="middle" fill="${tripped ? "#fecaca" : "#0f172a"}" font-size="8.5" font-weight="800">KSD9700 (${comp.props.tripTemp}°C NC)</text>
+        <text x="62" y="12" text-anchor="middle" fill="${tripped ? "#fecaca" : "#0f172a"}" font-size="8.2" font-weight="800">${bayTag}KSD9700 (${comp.props.tripTemp}°C)</text>
         <text x="62" y="53" text-anchor="middle" fill="${tripped ? "#fef08a" : "#334155"}" font-size="9" font-weight="700">${tripped ? "⚡ TRIPPED OPEN!" : `CLOSED · ${t}`}</text>
         <text x="62" y="65" text-anchor="middle" fill="${tripped ? "#fca5a5" : "#64748b"}" font-size="7.5">TRIP</text>
       `;
@@ -349,9 +352,11 @@ export const COMPONENT_DEFS = {
     ],
     defaultProps: { maxCurrentMa: 1000, protFault: false },
     render(comp, st) {
-      const chrg = st.running && st.tpChrg;
-      const stdby = st.running && st.tpStdby;
+      const tpSt = st.tpById?.[comp.id];
+      const chrg = st.running && (tpSt ? tpSt.chrg : st.tpChrg);
+      const stdby = st.running && (tpSt ? tpSt.stdby : st.tpStdby);
       const fault = !!comp.props.protFault;
+      const bayTag = tpSt?.bayNum ? `B${tpSt.bayNum} ` : "";
       return `
         <rect x="4" y="2" width="138" height="86" rx="6" fill="#1e40af" stroke="#1e3a8a" stroke-width="1.6" filter="url(#drop-shadow)"/>
         <rect x="0" y="34" width="18" height="24" rx="3" fill="#cbd5e1" stroke="#475569"/>
@@ -363,7 +368,7 @@ export const COMPONENT_DEFS = {
         <text x="85" y="57" text-anchor="middle" fill="#94a3b8" font-size="5.5">8205A</text>
         <circle cx="24" cy="18" r="4" fill="${chrg ? "#ef4444" : "#450a0a"}" ${chrg ? 'filter="url(#glow-red)"' : ""}/>
         <circle cx="24" cy="72" r="4" fill="${stdby ? "#38bdf8" : "#0c4a6e"}" ${stdby ? 'filter="url(#glow-blue)"' : ""}/>
-        <text x="72" y="14" text-anchor="middle" fill="#eff6ff" font-size="8.5" font-weight="800">TP4056 6-PAD</text>
+        <text x="72" y="14" text-anchor="middle" fill="#eff6ff" font-size="8.2" font-weight="800">${bayTag}TP4056 6-PAD</text>
         <text x="72" y="76" text-anchor="middle" fill="${fault ? "#fca5a5" : "#bfdbfe"}" font-size="7.5" font-weight="700">${fault ? "DW01A FAULT" : `${comp.props.maxCurrentMa}mA · CC/CV`}</text>
         <text x="128" y="23" fill="#fca5a5" font-size="7" font-weight="700">B+</text>
         <text x="128" y="47" fill="#cbd5e1" font-size="7">B-</text>
@@ -389,9 +394,14 @@ export const COMPONENT_DEFS = {
     ],
     defaultProps: { address: "0x40", shuntOhms: 0.1 },
     render(comp, st) {
-      const liveText = st.running && st.inaConnected
-        ? `${st.voltageV.toFixed(2)}V ${st.currentMa >= 0 ? "+" : ""}${st.currentMa.toFixed(0)}mA`
-        : "I2C 0x40 · R100";
+      const addr = comp.props.address || "0x40";
+      const inaSt = st.inaById?.[comp.id];
+      const conn = st.running && (inaSt ? inaSt.connected : st.inaConnected);
+      const v = inaSt ? inaSt.voltageV : st.voltageV;
+      const i = inaSt ? inaSt.currentMa : st.currentMa;
+      const liveText = conn
+        ? `${v.toFixed(2)}V ${i >= 0 ? "+" : ""}${i.toFixed(0)}mA`
+        : `I2C ${addr} · R100`;
       return `
         <rect x="4" y="2" width="124" height="80" rx="6" fill="#0f3d7a" stroke="#1e40af" stroke-width="1.6" filter="url(#drop-shadow)"/>
         <rect x="6" y="12" width="22" height="58" rx="3" fill="#15803d" stroke="#14532d"/>
@@ -400,9 +410,9 @@ export const COMPONENT_DEFS = {
         <rect x="44" y="16" width="38" height="16" rx="2" fill="#0f172a" stroke="#94a3b8"/>
         <text x="63" y="27" text-anchor="middle" fill="#f8fafc" font-size="8" font-weight="700">R100</text>
         <rect x="92" y="18" width="22" height="18" rx="2" fill="#1e293b" stroke="#64748b"/>
-        <text x="78" y="49" text-anchor="middle" fill="#e0f2fe" font-size="9" font-weight="800">INA219</text>
+        <text x="78" y="49" text-anchor="middle" fill="#e0f2fe" font-size="8.8" font-weight="800">INA219 (${addr})</text>
         <rect x="34" y="54" width="88" height="15" rx="3" fill="#020617"/>
-        <text x="78" y="64.5" text-anchor="middle" fill="${st.running && st.inaConnected ? "#38bdf8" : "#94a3b8"}" font-size="7.5" font-family="monospace">${liveText}</text>
+        <text x="78" y="64.5" text-anchor="middle" fill="${conn ? "#38bdf8" : "#94a3b8"}" font-size="7.5" font-family="monospace">${liveText}</text>
         <text x="34" y="79" text-anchor="middle" fill="#cbd5e1" font-size="6.5">VCC</text>
         <text x="58" y="79" text-anchor="middle" fill="#cbd5e1" font-size="6.5">GND</text>
         <text x="82" y="79" text-anchor="middle" fill="#fde047" font-size="6.5">SCL</text>
@@ -423,9 +433,11 @@ export const COMPONENT_DEFS = {
     ],
     defaultProps: { soc: 55, ambientTemp: 26, soh: 96, simSpeed: 120, capacityMah: 2600 },
     render(comp, st) {
-      const soc = st.running ? st.soc : comp.props.soc;
-      const temp = st.running ? st.cellTemp : comp.props.ambientTemp;
-      const volt = st.running ? st.voltageV : 3.76;
+      const bay = st.cellById?.[comp.id];
+      const soc = st.running && bay ? bay.soc : Number(comp.props.soc ?? 55);
+      const temp = st.running && bay ? bay.cellTemp : Number(comp.props.ambientTemp ?? 26);
+      const volt = st.running && bay ? bay.voltageV : 3.76;
+      const bayLabel = bay ? `BAY ${bay.bayNum} · ` : "";
       const fillW = Math.max(0, Math.min(182, (soc / 100) * 182));
       const hot = temp >= 60 ? "#ef4444" : temp >= 45 ? "#f59e0b" : "none";
       const barCol = soc >= 80 ? "#22c55e" : soc >= 30 ? "#a855f7" : "#ef4444";
@@ -436,7 +448,7 @@ export const COMPONENT_DEFS = {
         <path d="M 218 32 L 226 38 L 218 44 L 226 50 L 218 56 L 226 62 L 218 68" fill="none" stroke="#94a3b8" stroke-width="2.2"/>
         <rect x="28" y="18" width="186" height="66" rx="8" fill="#581c87" stroke="#c084fc" stroke-width="1.5"/>
         <rect x="30" y="20" width="${fillW}" height="62" rx="6" fill="${barCol}" fill-opacity="0.45"/>
-        <text x="121" y="38" text-anchor="middle" fill="#ffffff" font-size="11.5" font-weight="800">18650 Li-ion · 3.7V</text>
+        <text x="121" y="38" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="800">${bayLabel}18650 Li-ion · 3.7V</text>
         <text x="121" y="55" text-anchor="middle" fill="#fef08a" font-size="11" font-family="monospace" font-weight="700">${volt.toFixed(2)}V · ${soc.toFixed(1)}% SOC</text>
         <text x="121" y="72" text-anchor="middle" fill="${temp >= 50 ? "#fca5a5" : "#e9d5ff"}" font-size="9.5" font-family="monospace">T: ${temp.toFixed(1)}°C · SOH: ${comp.props.soh}%</text>
         <text x="10" y="26" fill="#f87171" font-size="12" font-weight="900">+</text>
@@ -456,14 +468,16 @@ export const COMPONENT_DEFS = {
       { id: "DQ", label: "1-Wire Data (DQ)", x: 112, y: 36 },
       { id: "GND", label: "Ground", x: 112, y: 56 },
     ],
-    defaultProps: { tempOffset: 0 },
+    defaultProps: { tempOffset: 0, bayTarget: "auto" },
     render(comp, st) {
-      const t = st.running ? st.cellTemp + (comp.props.tempOffset || 0) : 26.0;
-      const connected = st.running ? st.dsConnected : true;
+      const dsSt = st.dsById?.[comp.id];
+      const t = st.running && dsSt ? dsSt.tempC : 26.0;
+      const connected = st.running && dsSt ? dsSt.connected : true;
+      const bayTag = dsSt?.bayNum ? `B${dsSt.bayNum} ` : "";
       return `
         <rect x="4" y="18" width="48" height="32" rx="14" fill="#cbd5e1" stroke="#475569" stroke-width="1.5" filter="url(#drop-shadow)"/>
         <rect x="48" y="12" width="60" height="44" rx="6" fill="#1e293b" stroke="#475569" stroke-width="1.4"/>
-        <text x="78" y="26" text-anchor="middle" fill="#38bdf8" font-size="8.5" font-weight="800">DS18B20</text>
+        <text x="78" y="26" text-anchor="middle" fill="#38bdf8" font-size="8.2" font-weight="800">${bayTag}DS18B20</text>
         <text x="78" y="40" text-anchor="middle" fill="${connected ? "#fde047" : "#f87171"}" font-size="9.5" font-family="monospace" font-weight="700">${connected ? `${t.toFixed(1)}°C` : "ERR"}</text>
         <text x="78" y="51" text-anchor="middle" fill="#94a3b8" font-size="6.5">1-WIRE</text>
       `;
@@ -483,7 +497,7 @@ export const COMPONENT_DEFS = {
     ],
     defaultProps: { rdsOn: 0.025 },
     render(comp, st) {
-      const on = st.running && st.mosfetOn;
+      const on = st.running && Boolean(st.mosfetById ? st.mosfetById[comp.id] : st.mosfetOn);
       return `
         <rect x="14" y="2" width="56" height="24" rx="3" fill="#cbd5e1" stroke="#64748b" stroke-width="1.4" filter="url(#drop-shadow)"/>
         <circle cx="42" cy="14" r="6" fill="#f8fafc" stroke="#64748b" stroke-width="1.5"/>
@@ -513,8 +527,9 @@ export const COMPONENT_DEFS = {
     ],
     defaultProps: { resistance: 10 },
     render(comp, st) {
-      const hot = st.running && st.discharging;
-      const pwrW = hot ? ((st.voltageV * st.voltageV) / (comp.props.resistance || 10)).toFixed(2) : "0.00";
+      const ld = st.loadById?.[comp.id];
+      const hot = st.running && (ld ? ld.active : st.discharging);
+      const pwrW = hot ? (ld ? ld.powerW : (st.voltageV * st.voltageV) / (comp.props.resistance || 10)).toFixed(2) : "0.00";
       return `
         ${hot ? `<rect x="14" y="3" width="110" height="48" rx="6" fill="none" stroke="#f97316" stroke-width="4" filter="url(#glow-amber)"/>` : ""}
         <line x1="0" y1="27" x2="18" y2="27" stroke="#94a3b8" stroke-width="3.5"/>
@@ -531,49 +546,55 @@ export const COMPONENT_DEFS = {
     name: "ESP32 DevKit V1",
     category: "Controller",
     width: 174,
-    height: 332,
+    height: 384,
     pins: [
       { id: "VIN", label: "VIN (5V Power)", x: 0, y: 66 },
       { id: "GND1", label: "GND", x: 0, y: 92 },
       { id: "D13", label: "GPIO 13 (Push Button)", x: 0, y: 118 },
       { id: "D14", label: "GPIO 14 (Buzzer)", x: 0, y: 144 },
-      { id: "D27", label: "GPIO 27 (IRLZ44N Gate)", x: 0, y: 170 },
-      { id: "D26", label: "GPIO 26 (Relay IN)", x: 0, y: 196 },
+      { id: "D27", label: "GPIO 27 (Bay 1 Discharge Gate)", x: 0, y: 170 },
+      { id: "D26", label: "GPIO 26 (Bay 1 Relay IN)", x: 0, y: 196 },
       { id: "D25", label: "GPIO 25 (Green Power LED)", x: 0, y: 222 },
       { id: "D33", label: "GPIO 33 (Blue Charge LED)", x: 0, y: 248 },
       { id: "D32", label: "GPIO 32 (Red Fault LED)", x: 0, y: 274 },
       { id: "3V3", label: "3.3V Regulated Out", x: 0, y: 300 },
+      { id: "D12", label: "GPIO 12 (Multi-Bay Expansion)", x: 0, y: 326 },
+      { id: "D16", label: "GPIO 16 (Multi-Bay Expansion)", x: 0, y: 352 },
       { id: "GND2", label: "GND", x: 174, y: 66 },
       { id: "D23", label: "GPIO 23 (TP4056 STDBY)", x: 174, y: 92 },
-      { id: "D22", label: "GPIO 22 (I2C SCL)", x: 174, y: 118 },
-      { id: "D21", label: "GPIO 21 (I2C SDA)", x: 174, y: 144 },
+      { id: "D22", label: "GPIO 22 (I2C SCL — Shared 0x40..43)", x: 174, y: 118 },
+      { id: "D21", label: "GPIO 21 (I2C SDA — Shared 0x40..43)", x: 174, y: 144 },
       { id: "D19", label: "GPIO 19 (TP4056 CHRG)", x: 174, y: 170 },
       { id: "D18", label: "GPIO 18 (KSD9700 Trip)", x: 174, y: 196 },
-      { id: "D4", label: "GPIO 4 (DS18B20 1-Wire)", x: 174, y: 222 },
-      { id: "D2", label: "GPIO 2 (Onboard LED)", x: 174, y: 248 },
-      { id: "D15", label: "GPIO 15 (Aux GPIO)", x: 174, y: 274 },
+      { id: "D4", label: "GPIO 4 (1-Wire DS18B20 Bus)", x: 174, y: 222 },
+      { id: "D2", label: "GPIO 2 (Multi-Bay Expansion)", x: 174, y: 248 },
+      { id: "D15", label: "GPIO 15 (Multi-Bay Expansion)", x: 174, y: 274 },
       { id: "GND3", label: "GND", x: 174, y: 300 },
+      { id: "D5", label: "GPIO 5 (Multi-Bay Expansion)", x: 174, y: 326 },
+      { id: "D17", label: "GPIO 17 (Multi-Bay Expansion)", x: 174, y: 352 },
     ],
     defaultProps: { smartSocCutoff: 80, overheatCutoffC: 50, dischargeCutoffV: 3.1 },
     render(comp, st) {
-      const leftLabels = ["VIN", "GND", "D13", "D14", "D27", "D26", "D25", "D33", "D32", "3V3"];
-      const rightLabels = ["GND", "D23", "D22", "D21", "D19", "D18", "D4", "D2", "D15", "GND"];
+      const leftLabels = ["VIN", "GND", "D13", "D14", "D27", "D26", "D25", "D33", "D32", "3V3", "D12", "D16"];
+      const rightLabels = ["GND", "D23", "D22", "D21", "D19", "D18", "D4", "D2", "D15", "GND", "D5", "D17"];
       let pinLabelsSvg = "";
-      for (let i = 0; i < 10; i++) {
+      for (let i = 0; i < 12; i++) {
         const y = 66 + i * 26;
         pinLabelsSvg += `<circle cx="9" cy="${y}" r="3.2" fill="#eab308"/><text x="17" y="${y + 3}" fill="#cbd5e1" font-size="8" font-family="monospace">${leftLabels[i]}</text>`;
         pinLabelsSvg += `<circle cx="165" cy="${y}" r="3.2" fill="#eab308"/><text x="157" y="${y + 3}" text-anchor="end" fill="#cbd5e1" font-size="8" font-family="monospace">${rightLabels[i]}</text>`;
       }
+      const bayCount = st.bays?.length || 1;
       return `
-        <rect x="4" y="2" width="166" height="328" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="2" filter="url(#drop-shadow)"/>
+        <rect x="4" y="2" width="166" height="380" rx="8" fill="#18181b" stroke="#3f3f46" stroke-width="2" filter="url(#drop-shadow)"/>
         <path d="M 48 16 H 126 V 26 H 58 V 36 H 126" fill="none" stroke="#d97706" stroke-width="2.5"/>
         <rect x="42" y="46" width="90" height="92" rx="4" fill="#cbd5e1" stroke="#64748b" stroke-width="1.5"/>
-        <text x="87" y="80" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="800">ESP-WROOM-32</text>
-        <text x="87" y="96" text-anchor="middle" fill="#475569" font-size="8" font-weight="700">ESP32 DevKit V1</text>
-        <text x="87" y="112" text-anchor="middle" fill="#0f766e" font-size="7.5" font-family="monospace">${st.running ? st.modeShort : "STANDBY"}</text>
-        <circle cx="62" cy="296" r="4" fill="${st.running ? "#ef4444" : "#450a0a"}" ${st.running ? 'filter="url(#glow-red)"' : ""}/>
-        <circle cx="112" cy="296" r="4" fill="${st.running && st.charging ? "#3b82f6" : "#1e3a8a"}" ${st.running && st.charging ? 'filter="url(#glow-blue)"' : ""}/>
-        <rect x="67" y="308" width="40" height="22" rx="4" fill="#94a3b8" stroke="#475569"/>
+        <text x="87" y="76" text-anchor="middle" fill="#1e293b" font-size="10" font-weight="800">ESP-WROOM-32</text>
+        <text x="87" y="92" text-anchor="middle" fill="#475569" font-size="8" font-weight="700">ESP32 DevKit V1</text>
+        <text x="87" y="108" text-anchor="middle" fill="#0f766e" font-size="7.5" font-family="monospace">${st.running ? st.modeShort : "STANDBY"}</text>
+        <text x="87" y="124" text-anchor="middle" fill="#334155" font-size="7" font-weight="700">${bayCount}-BAY READY</text>
+        <circle cx="62" cy="346" r="4" fill="${st.running ? "#ef4444" : "#450a0a"}" ${st.running ? 'filter="url(#glow-red)"' : ""}/>
+        <circle cx="112" cy="346" r="4" fill="${st.running && st.charging ? "#3b82f6" : "#1e3a8a"}" ${st.running && st.charging ? 'filter="url(#glow-blue)"' : ""}/>
+        <rect x="67" y="360" width="40" height="22" rx="4" fill="#94a3b8" stroke="#475569"/>
         ${pinLabelsSvg}
       `;
     },
@@ -696,7 +717,28 @@ export const COMPONENT_DEFS = {
     defaultProps: {},
     render(comp, st) {
       const active = st.running && st.oledConnected && st.oledConnected[comp.id];
-      const barW = Math.max(0, Math.min(110, (st.soc / 100) * 110));
+      const bays = st.bays || [];
+      let screenSvg = `<text x="74" y="54" text-anchor="middle" fill="#475569" font-size="8.5" font-family="monospace">SSD1306 128x64</text><text x="74" y="68" text-anchor="middle" fill="#64748b" font-size="7">Wire VCC/GND/SCL/SDA</text>`;
+      if (active) {
+        if (bays.length <= 1) {
+          const barW = Math.max(0, Math.min(110, (st.soc / 100) * 110));
+          screenSvg = `
+            <text x="16" y="33" fill="#facc15" font-size="8" font-family="monospace" font-weight="700">BAY1: ${st.modeShort}</text>
+            <text x="16" y="48" fill="#38bdf8" font-size="9.5" font-family="monospace" font-weight="700">${st.voltageV.toFixed(2)}V  ${st.currentMa >= 0 ? "+" : ""}${st.currentMa.toFixed(0)}mA</text>
+            <text x="16" y="62" fill="#38bdf8" font-size="9" font-family="monospace">T:${st.cellTemp.toFixed(1)}C SOC:${st.soc.toFixed(0)}%</text>
+            <rect x="16" y="70" width="114" height="10" rx="2" fill="none" stroke="#38bdf8"/>
+            <rect x="18" y="72" width="${barW}" height="6" fill="#38bdf8"/>
+          `;
+        } else {
+          // Multi-bay (2-4 bays) compact telemetry overview on 128x64 OLED!
+          screenSvg = `<text x="14" y="31" fill="#facc15" font-size="7.5" font-family="monospace" font-weight="700">${bays.length}-BAY HUB · LIVE</text>`;
+          bays.slice(0, 4).forEach((b, idx) => {
+            const y = 44 + idx * 14;
+            const iStr = `${b.currentMa >= 0 ? "+" : ""}${Math.round(b.currentMa)}mA`;
+            screenSvg += `<text x="14" y="${y}" fill="${b.ksdTripped ? "#f87171" : "#38bdf8"}" font-size="7.2" font-family="monospace">B${b.bayNum}:${b.voltageV.toFixed(2)}V ${iStr} ${Math.round(b.soc)}%</text>`;
+          });
+        }
+      }
       return `
         <rect x="2" y="4" width="144" height="96" rx="6" fill="#1e3a8a" stroke="#1e40af" stroke-width="1.6" filter="url(#drop-shadow)"/>
         <text x="30" y="15" text-anchor="middle" fill="#cbd5e1" font-size="6.5">VCC</text>
@@ -704,17 +746,7 @@ export const COMPONENT_DEFS = {
         <text x="86" y="15" text-anchor="middle" fill="#fde047" font-size="6.5">SCL</text>
         <text x="114" y="15" text-anchor="middle" fill="#86efac" font-size="6.5">SDA</text>
         <rect x="10" y="20" width="128" height="72" rx="3" fill="#020617" stroke="#334155"/>
-        ${
-          active
-            ? `
-              <text x="16" y="33" fill="#facc15" font-size="8" font-family="monospace" font-weight="700">BAY1: ${st.modeShort}</text>
-              <text x="16" y="48" fill="#38bdf8" font-size="9.5" font-family="monospace" font-weight="700">${st.voltageV.toFixed(2)}V  ${st.currentMa >= 0 ? "+" : ""}${st.currentMa.toFixed(0)}mA</text>
-              <text x="16" y="62" fill="#38bdf8" font-size="9" font-family="monospace">T:${st.cellTemp.toFixed(1)}C SOC:${st.soc.toFixed(0)}%</text>
-              <rect x="16" y="70" width="114" height="10" rx="2" fill="none" stroke="#38bdf8"/>
-              <rect x="18" y="72" width="${barW}" height="6" fill="#38bdf8"/>
-            `
-            : `<text x="74" y="54" text-anchor="middle" fill="#475569" font-size="8.5" font-family="monospace">SSD1306 128x64</text><text x="74" y="68" text-anchor="middle" fill="#64748b" font-size="7">Wire VCC/GND/SCL/SDA</text>`
-        }
+        ${screenSvg}
       `;
     },
   },

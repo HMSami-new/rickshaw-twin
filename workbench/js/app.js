@@ -15,6 +15,7 @@ let hoveredWireId = null;
 let hoveredBbStrip = null; // { compId, strip }
 let activeWireColor = WIRE_COLORS[0].hex;
 let wireFocusMode = false;
+let activeHudBayIdx = 0;
 
 // Viewport pan & zoom
 let view = { x: 20, y: 38, scale: 0.85 };
@@ -905,12 +906,20 @@ function openInspector(comp) {
   }
 
   if (comp.type === "cell_18650") {
+    const bayInfo = sim.state.cellById?.[comp.id];
+    if (bayInfo) {
+      const badge = document.createElement("div");
+      badge.style.cssText = "font-size:11px;font-weight:700;color:#1d4ed8;background:#dbeafe;padding:4px 8px;border-radius:6px;";
+      badge.textContent = `Assigned to Bay #${bayInfo.bayNum} (up to 4 independent bays supported)`;
+      inspBody.appendChild(badge);
+    }
     addSlider(inspBody, "State of Charge (SOC)", 0, 100, 1, Math.round(comp.props.soc), "%", (v) => {
       comp.props.soc = v;
-      sim.state.soc = v;
+      sim.setCellSoc(comp.id, v);
     });
     addSlider(inspBody, "Ambient / Forced Temp", 15, 80, 0.5, comp.props.ambientTemp, "°C", (v) => {
       comp.props.ambientTemp = v;
+      sim.setCellTemp(comp.id, v);
     });
     addSlider(inspBody, "Cell Health (SOH)", 50, 100, 1, comp.props.soh, "%", (v) => {
       comp.props.soh = v;
@@ -918,6 +927,29 @@ function openInspector(comp) {
     addSlider(inspBody, "Sim Time Speed", 1, 600, 10, comp.props.simSpeed, "x", (v) => {
       comp.props.simSpeed = v;
     });
+  } else if (comp.type === "ina219") {
+    const row = document.createElement("div");
+    row.className = "insp-row";
+    row.innerHTML = `<div class="insp-label"><span>I2C Hardware Address</span></div>`;
+    const sel = document.createElement("select");
+    [
+      ["0x40", "0x40 (Bay 1 — Default)"],
+      ["0x41", "0x41 (Bay 2 — Bridge A0)"],
+      ["0x42", "0x42 (Bay 3 — Bridge A1)"],
+      ["0x43", "0x43 (Bay 4 — Bridge A0+A1)"],
+    ].forEach(([val, lbl]) => {
+      const opt = document.createElement("option");
+      opt.value = val;
+      opt.textContent = lbl;
+      sel.appendChild(opt);
+    });
+    sel.value = comp.props.address || "0x40";
+    sel.onchange = () => {
+      comp.props.address = sel.value;
+      renderComponents();
+    };
+    row.appendChild(sel);
+    inspBody.appendChild(row);
   } else if (comp.type === "tp4056") {
     addSlider(inspBody, "Rprog Charge Current", 100, 1000, 50, comp.props.maxCurrentMa, " mA", (v) => {
       comp.props.maxCurrentMa = v;
@@ -932,6 +964,21 @@ function openInspector(comp) {
     };
     inspBody.appendChild(b);
   } else if (comp.type === "ksd9700") {
+    const row = document.createElement("div");
+    row.className = "insp-row";
+    row.innerHTML = `<div class="insp-label"><span>Thermal Coupling</span></div>`;
+    const sel = document.createElement("select");
+    [["auto", "Auto (Nearest 18650 Cell)"], ["1", "Bay 1 Cell"], ["2", "Bay 2 Cell"], ["3", "Bay 3 Cell"], ["4", "Bay 4 Cell"]].forEach(([v, l]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = l;
+      sel.appendChild(o);
+    });
+    sel.value = String(comp.props.bayTarget || "auto");
+    sel.onchange = () => { comp.props.bayTarget = sel.value; renderComponents(); };
+    row.appendChild(sel);
+    inspBody.appendChild(row);
+
     addSlider(inspBody, "Mechanical Trip Temp", 40, 80, 1, comp.props.tripTemp, "°C", (v) => {
       comp.props.tripTemp = v;
     });
@@ -997,6 +1044,21 @@ function openInspector(comp) {
     };
     inspBody.appendChild(b);
   } else if (comp.type === "ds18b20") {
+    const row = document.createElement("div");
+    row.className = "insp-row";
+    row.innerHTML = `<div class="insp-label"><span>Thermal Coupling</span></div>`;
+    const sel = document.createElement("select");
+    [["auto", "Auto (Nearest 18650 Cell)"], ["1", "Bay 1 Cell"], ["2", "Bay 2 Cell"], ["3", "Bay 3 Cell"], ["4", "Bay 4 Cell"]].forEach(([v, l]) => {
+      const o = document.createElement("option");
+      o.value = v;
+      o.textContent = l;
+      sel.appendChild(o);
+    });
+    sel.value = String(comp.props.bayTarget || "auto");
+    sel.onchange = () => { comp.props.bayTarget = sel.value; renderComponents(); };
+    row.appendChild(sel);
+    inspBody.appendChild(row);
+
     addSlider(inspBody, "Calibration / Test Offset", -10, 35, 0.5, comp.props.tempOffset || 0, "°C", (v) => {
       comp.props.tempOffset = v;
     });
@@ -1171,13 +1233,20 @@ function spawnPaletteItem(item, worldPos = null) {
     x = snap(center.x - def.width / 2 + stagger);
     y = snap(center.y - def.height / 2 + stagger);
   }
+  const props = { ...def.defaultProps, ...item.presetProps };
+  // Auto-assign the next free INA219 I2C address (0x40 -> 0x41 -> 0x42 -> 0x43) for multi-bay ease!
+  if (item.type === "ina219") {
+    const used = new Set(circuit.components.filter((c) => c.type === "ina219").map((c) => c.props.address));
+    const nextAddr = ["0x40", "0x41", "0x42", "0x43"].find((a) => !used.has(a)) || "0x40";
+    props.address = nextAddr;
+  }
   const newComp = {
     id: `${item.type}_${nextIdCounter++}`,
     type: item.type,
     x,
     y,
     rot: 0,
-    props: { ...def.defaultProps, ...item.presetProps },
+    props,
   };
   circuit.components.push(newComp);
   selectedCompId = newComp.id;
@@ -1261,6 +1330,31 @@ function buildWireColors() {
 function updateHud() {
   const st = sim.state;
   const modeEl = document.getElementById("hud-mode");
+  const sw = document.getElementById("hud-bay-switcher");
+  const bays = st.bays || [];
+
+  if (bays.length > 1) {
+    sw.classList.remove("hidden");
+    if (activeHudBayIdx >= bays.length) activeHudBayIdx = 0;
+    if (sw.children.length !== bays.length) {
+      sw.innerHTML = "";
+      bays.forEach((b, idx) => {
+        const btn = document.createElement("button");
+        btn.className = `hud-bay-btn${idx === activeHudBayIdx ? " active" : ""}`;
+        btn.textContent = `Bay ${b.bayNum}`;
+        btn.onclick = () => {
+          activeHudBayIdx = idx;
+          Array.from(sw.children).forEach((el, i) => el.classList.toggle("active", i === idx));
+          updateHud();
+        };
+        sw.appendChild(btn);
+      });
+    }
+  } else {
+    sw.classList.add("hidden");
+    activeHudBayIdx = 0;
+  }
+
   modeEl.className = "hud-pill";
   if (!st.running) {
     modeEl.innerHTML = "Mode: <strong>STOPPED</strong>";
@@ -1272,16 +1366,23 @@ function updateHud() {
     return;
   }
 
+  const bay = bays[activeHudBayIdx] || st;
+  const bayV = bay.voltageV ?? st.voltageV;
+  const bayI = bay.currentMa ?? st.currentMa;
+  const bayT = bay.cellTemp ?? st.cellTemp;
+  const baySoc = bay.soc ?? st.soc;
+  const bayDsOk = bay.dsConnected ?? st.dsConnected;
+
   modeEl.innerHTML = `Mode: <strong>${st.mode}</strong>`;
-  if (st.mode === "CHARGE_80" || st.mode === "CHARGE_100") modeEl.classList.add("mode-charging");
+  if (st.mode === "CHARGE_80" || st.mode === "CHARGE_100" || st.mode === "MULTI_BAY") modeEl.classList.add("mode-charging");
   else if (st.mode === "DISCHARGE_SOH") modeEl.classList.add("mode-discharge");
   else if (st.mode === "CHARGE_COMPLETE") modeEl.classList.add("mode-complete");
   else if (st.mode === "FAULT") modeEl.classList.add("mode-fault");
 
-  document.getElementById("hud-v").textContent = `${st.voltageV.toFixed(3)} V`;
-  document.getElementById("hud-i").textContent = `${st.currentMa >= 0 ? "+" : ""}${st.currentMa.toFixed(0)} mA`;
-  document.getElementById("hud-t").textContent = st.dsConnected ? `${st.cellTemp.toFixed(1)} °C` : "ERR!";
-  document.getElementById("hud-soc").textContent = `${st.soc.toFixed(1)} %`;
+  document.getElementById("hud-v").textContent = `${bayV.toFixed(3)} V`;
+  document.getElementById("hud-i").textContent = `${bayI >= 0 ? "+" : ""}${bayI.toFixed(0)} mA`;
+  document.getElementById("hud-t").textContent = bayDsOk ? `${bayT.toFixed(1)} °C` : `${bayT.toFixed(1)} °C*`;
+  document.getElementById("hud-soc").textContent = `${baySoc.toFixed(1)} %`;
 
   const safetyEl = document.getElementById("hud-safety");
   safetyEl.className = "hud-pill";
@@ -1320,6 +1421,12 @@ function animLoop(ts) {
         t: sim.state.dsConnected ? sim.state.cellTemp : 0,
         soc: sim.state.soc,
         mode: sim.state.mode,
+        bays: sim.state.bays.map((b) => ({
+          v: b.voltageV,
+          i: b.currentMa,
+          t: b.cellTemp,
+          soc: b.soc,
+        })),
       });
     }
     renderComponents();
@@ -1671,7 +1778,7 @@ document.getElementById("scen-78").onclick = () => {
   const cell = circuit.components.find((c) => c.type === "cell_18650");
   if (cell) {
     cell.props.soc = 78;
-    sim.state.soc = 78;
+    sim.setCellSoc(cell.id, 78);
     sim.setMode("CHARGE_80");
   }
 };
@@ -1680,7 +1787,7 @@ document.getElementById("scen-52").onclick = () => {
   const cell = circuit.components.find((c) => c.type === "cell_18650");
   if (cell) {
     cell.props.ambientTemp = 52;
-    sim.state.cellTemp = 52;
+    sim.setCellTemp(cell.id, 52);
   }
 };
 document.getElementById("scen-63").onclick = () => {
@@ -1688,18 +1795,18 @@ document.getElementById("scen-63").onclick = () => {
   const cell = circuit.components.find((c) => c.type === "cell_18650");
   if (cell) {
     cell.props.ambientTemp = 63;
-    sim.state.cellTemp = 63;
+    sim.setCellTemp(cell.id, 63);
   }
 };
 document.getElementById("scen-cool").onclick = () => {
-  const cell = circuit.components.find((c) => c.type === "cell_18650");
-  if (cell) {
+  for (const cell of circuit.components.filter((c) => c.type === "cell_18650")) {
     cell.props.ambientTemp = 26;
-    sim.state.cellTemp = 26;
-    sim.state.ksdTripped = false;
+    sim.setCellTemp(cell.id, 26);
   }
-  const ksd = circuit.components.find((c) => c.type === "ksd9700");
-  if (ksd) ksd.props.forceTrip = false;
+  for (const ksd of circuit.components.filter((c) => c.type === "ksd9700")) {
+    ksd.props.forceTrip = false;
+  }
+  sim.state.ksdTripped = false;
   renderComponents();
 };
 document.getElementById("scen-fuse").onclick = () => {
