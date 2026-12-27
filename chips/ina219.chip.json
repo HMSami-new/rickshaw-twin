@@ -1,0 +1,22 @@
+{
+  "name": "INA219 Current/Voltage Sensor (0x40)",
+  "author": "Smart E-Rickshaw Charging Hub",
+  "pins": [
+    "VCC",
+    "GND",
+    "SCL",
+    "SDA",
+    "I_SENSE",
+    "V_BUS"
+  ],
+  "controls": [
+    {
+      "id": "shuntOhms",
+      "label": "Shunt Resistor (Ω)",
+      "type": "range",
+      "min": 0.05,
+      "max": 0.5,
+      "step": 0.01
+    }
+  ]
+}

@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RickshawTwin — Smart E-Rickshaw Circuit Workbench</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <!-- TOP TINKERCAD-STYLE TOOLBAR -->
+  <header class="topbar">
+    <div class="topbar-left">
+      <div class="brand">
+        <span class="brand-badge">⚡</span>
+        <div class="brand-text">
+          <span class="brand-title">RickshawTwin Workbench</span>
+          <span class="brand-sub">Smart E-Rickshaw Single-Bay Hub · 1S 18650</span>
+        </div>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <div class="tool-group" title="Edit Selected Component / Wire">
+        <button id="btn-rotate" class="icon-btn" title="Rotate Selected (R)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
+          <span>Rotate</span>
+        </button>
+        <button id="btn-delete" class="icon-btn danger" title="Delete Selected (Del)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
+          <span>Delete</span>
+        </button>
+        <button id="btn-undo" class="icon-btn" title="Undo (Ctrl+Z)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>
+        </button>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <!-- Wire Color Swatches -->
+      <div class="wire-palette" title="Wire Color (for new or selected wire)">
+        <span class="palette-label">Wire:</span>
+        <div id="wire-colors" class="color-dots"></div>
+      </div>
+
+      <div class="toolbar-divider"></div>
+
+      <div class="tool-group">
+        <button id="btn-fit" class="icon-btn" title="Fit Circuit to Screen (F)">Fit</button>
+        <button id="btn-wire-focus" class="icon-btn" title="Make Wires Extra Bold & High-Contrast">Wire Focus</button>
+        <button id="btn-reset-circuit" class="icon-btn" title="Restore Original Pre-Wired Single-Bay Hub">Reset Hub</button>
+        <button id="btn-mute" class="icon-btn" title="Toggle Buzzer & Relay Audio">🔊</button>
+      </div>
+    </div>
+
+    <div class="topbar-right">
+      <button id="btn-code" class="pill-btn" title="Open Live ESP32 Code Editor (Edit & Run immediately!)">
+        <span>&lt;/&gt;</span> Code
+      </button>
+      <button id="btn-dmm" class="pill-btn" title="Toggle Virtual Digital Multimeter (Click pins to probe)">
+        <span>📟</span> Multimeter
+      </button>
+      <button id="btn-drawer" class="pill-btn active" title="Toggle Live Graphs & Serial Monitor">
+        <span>📊</span> Graphs &amp; Serial
+      </button>
+      <button id="btn-palette" class="pill-btn active" title="Toggle Component Palette">
+        <span>🧩</span> Components
+      </button>
+
+      <div class="sim-controls">
+        <span id="sim-clock" class="sim-clock">00:00.0</span>
+        <button id="btn-sim" class="sim-btn">
+          <span class="sim-icon">▶</span>
+          <span id="sim-btn-label">Start Simulation</span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- MAIN WORKSPACE AREA -->
+  <div class="workspace">
+    <!-- INTERACTIVE CANVAS STAGE -->
+    <main class="stage-wrap">
+      <!-- Live Status Banner Strip -->
+      <div class="hud-strip">
+        <div class="hud-pill" id="hud-mode">Mode: <strong>STOPPED</strong></div>
+        <div class="hud-pill">V: <strong id="hud-v">--</strong></div>
+        <div class="hud-pill">I: <strong id="hud-i">--</strong></div>
+        <div class="hud-pill">T: <strong id="hud-t">--</strong></div>
+        <div class="hud-pill">SOC: <strong id="hud-soc">--</strong></div>
+        <div class="hud-pill" id="hud-safety">Safety: <strong>Standby</strong></div>
+        <div class="hud-hint" id="hud-hint">Click any wire to bend/move it · Click pins or breadboard holes to wire · Drag parts to move</div>
+      </div>
+
+      <!-- SVG Circuit Canvas -->
+      <svg id="circuit-svg" class="circuit-svg" xmlns="http://www.w3.org/2000/svg">
+        <defs>
+          <pattern id="grid-small" width="16" height="16" patternUnits="userSpaceOnUse">
+            <path d="M 16 0 L 0 0 0 16" fill="none" stroke="#e2e8f0" stroke-width="0.7" />
+          </pattern>
+          <pattern id="grid-large" width="80" height="80" patternUnits="userSpaceOnUse">
+            <rect width="80" height="80" fill="url(#grid-small)" />
+            <path d="M 80 0 L 0 0 0 80" fill="none" stroke="#cbd5e1" stroke-width="1" />
+          </pattern>
+          <filter id="glow-green" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id="glow-blue" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="5" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id="glow-red" x="-50%" y="-50%" width="200%" height="200%">
+            <feGaussianBlur stdDeviation="6" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id="glow-amber" x="-40%" y="-40%" width="180%" height="180%">
+            <feGaussianBlur stdDeviation="7" result="blur" />
+            <feMerge><feMergeNode in="blur" /><feMergeNode in="SourceGraphic" /></feMerge>
+          </filter>
+          <filter id="drop-shadow" x="-10%" y="-10%" width="125%" height="130%">
+            <feDropShadow dx="0" dy="3" stdDeviation="3" flood-color="#0f172a" flood-opacity="0.18" />
+          </filter>
+        </defs>
+
+        <g id="viewport">
+          <rect id="grid-bg" x="-4000" y="-4000" width="8000" height="8000" fill="url(#grid-large)" />
+          <g id="layer-boards"></g>
+          <g id="layer-bb-highlight"></g>
+          <g id="layer-components"></g>
+          <g id="layer-wires"></g>
+          <g id="layer-flow"></g>
+          <g id="layer-pins"></g>
+          <g id="layer-overlay"></g>
+        </g>
+      </svg>
+
+      <!-- Floating Pin Tooltip -->
+      <div id="pin-tooltip" class="pin-tooltip hidden"></div>
+
+      <!-- Zoom Controls (bottom-left of canvas) -->
+      <div class="zoom-controls">
+        <button id="btn-zoom-in" title="Zoom In">+</button>
+        <span id="zoom-pct">100%</span>
+        <button id="btn-zoom-out" title="Zoom Out">−</button>
+      </div>
+
+      <!-- Floating Inspector Card (Tinkercad-style top-left popup when selecting a part) -->
+      <aside id="inspector-card" class="inspector-card hidden">
+        <div class="inspector-header">
+          <div>
+            <div id="insp-title" class="insp-title">Component</div>
+            <div id="insp-subtitle" class="insp-subtitle">Details</div>
+          </div>
+          <button id="insp-close" class="close-x" title="Close">×</button>
+        </div>
+        <div id="insp-body" class="inspector-body"></div>
+      </aside>
+
+      <!-- Floating Virtual Digital Multimeter (DMM) -->
+      <aside id="dmm-card" class="dmm-card hidden">
+        <div class="dmm-header" id="dmm-drag-handle">
+          <span>📟 Digital Multimeter (DMM)</span>
+          <button id="dmm-close" class="close-x">×</button>
+        </div>
+        <div class="dmm-screen">
+          <div class="dmm-mode-tag" id="dmm-mode-tag">DC VOLTS</div>
+          <div class="dmm-value" id="dmm-value">0.000 V</div>
+          <div class="dmm-sub" id="dmm-sub">Red: — · Black: GND</div>
+        </div>
+        <div class="dmm-modes">
+          <button class="dmm-mode-btn active" data-mode="V">V DC</button>
+          <button class="dmm-mode-btn" data-mode="I">mA DC</button>
+          <button class="dmm-mode-btn" data-mode="CONT">🔊 Cont.</button>
+        </div>
+        <div class="dmm-probes">
+          <button id="btn-probe-red" class="probe-btn red">🔴 Place Red (+)</button>
+          <button id="btn-probe-blk" class="probe-btn black">⚫ Place Black (−)</button>
+          <button id="btn-probe-clear" class="probe-btn" title="Clear Probes">Clear</button>
+        </div>
+        <div class="dmm-tip" id="dmm-tip">Click "Place Red (+)" then click any pin on the circuit!</div>
+      </aside>
+
+      <!-- Bottom Telemetry / Serial Monitor Drawer -->
+      <section id="bottom-drawer" class="bottom-drawer">
+        <div class="drawer-tabs">
+          <div class="tab-buttons">
+            <button class="tab-btn active" data-tab="charts">📈 Live Telemetry Graphs</button>
+            <button class="tab-btn" data-tab="serial">💻 ESP32 Serial Monitor (115200)</button>
+            <button class="tab-btn" data-tab="modes">🎛️ Quick Bay Controls &amp; Fault Tests</button>
+          </div>
+          <div class="drawer-actions">
+            <button id="btn-export-csv" class="mini-btn" title="Export telemetry history as CSV">⬇ CSV</button>
+            <button id="btn-clear-charts" class="mini-btn" title="Clear graph history">Clear</button>
+            <button id="btn-drawer-collapse" class="mini-btn" title="Collapse / Expand">▾</button>
+          </div>
+        </div>
+
+        <div class="drawer-body">
+          <!-- Tab: Live Charts -->
+          <div id="tab-charts" class="tab-pane active">
+            <div class="charts-grid">
+              <div class="chart-box">
+                <div class="chart-title">Battery Voltage (V) <span id="chart-v-now" class="chart-val">--</span></div>
+                <canvas id="canvas-v"></canvas>
+              </div>
+              <div class="chart-box">
+                <div class="chart-title">Bidirectional Current (mA) <span id="chart-i-now" class="chart-val">--</span></div>
+                <canvas id="canvas-i"></canvas>
+              </div>
+              <div class="chart-box">
+                <div class="chart-title">Cell Temperature (°C) <span id="chart-t-now" class="chart-val">--</span></div>
+                <canvas id="canvas-t"></canvas>
+              </div>
+              <div class="chart-box">
+                <div class="chart-title">State of Charge (%) <span id="chart-soc-now" class="chart-val">--</span></div>
+                <canvas id="canvas-soc"></canvas>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Serial Monitor -->
+          <div id="tab-serial" class="tab-pane">
+            <div class="serial-wrap">
+              <pre id="serial-output" class="serial-output"></pre>
+              <div class="serial-input-row">
+                <input id="serial-input" type="text" placeholder="Type command: 1 (80% Chg), 2 (100% Chg), 3 (10Ω Discharge), 0 (Idle), r (Reset Fault), t (Self-Test), h (Help)" />
+                <button id="btn-serial-send" class="mini-btn primary">Send</button>
+                <button id="btn-serial-clear" class="mini-btn">Clear</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- Tab: Quick Controls & Fault Tests -->
+          <div id="tab-modes" class="tab-pane">
+            <div class="quick-grid">
+              <div class="quick-card">
+                <h4>Operating Modes</h4>
+                <div class="quick-btns">
+                  <button class="qbtn green" data-cmd="1">⚡ Start 80% Smart Charge</button>
+                  <button class="qbtn blue" data-cmd="2">🔋 Start 100% Full Charge</button>
+                  <button class="qbtn amber" data-cmd="3">🔥 Start 10Ω Discharge / SOH Test</button>
+                  <button class="qbtn" data-cmd="0">⏹ Stop (IDLE)</button>
+                  <button class="qbtn" data-cmd="r">🔄 Reset Latched Fault</button>
+                  <button class="qbtn" data-cmd="t">🩺 Hardware Self-Test</button>
+                </div>
+              </div>
+              <div class="quick-card">
+                <h4>One-Click Fault &amp; Safety Scenarios</h4>
+                <div class="quick-btns">
+                  <button class="qbtn" id="scen-78">🎯 Jump SOC → 78% (Test 80% Cutoff)</button>
+                  <button class="qbtn amber" id="scen-52">🌡️ Heat Cell → 52°C (ESP32 Cutoff)</button>
+                  <button class="qbtn red" id="scen-63">🔥 Heat Cell → 63°C (KSD9700 Mech. Trip)</button>
+                  <button class="qbtn" id="scen-cool">❄️ Cool Cell → 26°C (Normal)</button>
+                  <button class="qbtn red" id="scen-fuse">💥 Blow 2A Inline Fuse</button>
+                  <button class="qbtn" id="scen-heal">🛠️ Restore Fuse &amp; Protections</button>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <!-- RIGHT LIVE ESP32 CODE EDITOR SIDEBAR (Tinkercad-style </> Code) -->
+    <aside id="code-sidebar" class="code-sidebar hidden">
+      <div class="code-header">
+        <div>
+          <h3>&lt;/&gt; ESP32 Live Firmware</h3>
+          <span class="code-sub">Arduino C++ · Edit &amp; Apply Instantly (Ctrl+Enter)</span>
+        </div>
+        <button id="code-close" class="close-x" title="Close Code Editor">×</button>
+      </div>
+
+      <div class="code-toolbar">
+        <button id="btn-code-apply" class="code-run-btn" title="Compile & Run Your Edited Code Immediately (Ctrl+Enter)">⚡ Apply &amp; Run</button>
+        <button id="btn-code-reset" class="code-mini-btn" title="Reset to Default ESP32 Sketch">↺ Reset</button>
+        <button id="btn-code-download" class="code-mini-btn" title="Download sketch as .ino">⬇ .ino</button>
+      </div>
+
+      <div id="code-snippets" class="code-snippets"></div>
+      <div id="code-status" class="code-status ok">✓ Ready — edit any line and click "Apply &amp; Run"</div>
+
+      <div class="code-editor-wrap">
+        <pre id="code-gutter" class="code-gutter" aria-hidden="true"></pre>
+        <textarea id="code-editor" class="code-editor" spellcheck="false" autocomplete="off" autocorrect="off" autocapitalize="off"></textarea>
+      </div>
+    </aside>
+
+    <!-- RIGHT COMPONENT PALETTE SIDEBAR (Tinkercad-style) -->
+    <aside id="palette-sidebar" class="palette-sidebar">
+      <div class="palette-header">
+        <h3>BOM Components</h3>
+        <input id="palette-search" type="search" placeholder="Search parts..." />
+      </div>
+      <div id="palette-list" class="palette-list"></div>
+      <div class="palette-footer">
+        Click any component to drop it onto the workbench, then click pins to wire it in!
+      </div>
+    </aside>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

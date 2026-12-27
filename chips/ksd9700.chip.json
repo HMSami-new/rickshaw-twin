@@ -1,0 +1,28 @@
+{
+  "name": "KSD9700 Thermal Switch (60°C NC)",
+  "author": "Smart E-Rickshaw Charging Hub",
+  "pins": [
+    "VCC_IN",
+    "TEMP_IN",
+    "TRIP",
+    "VCC_OUT"
+  ],
+  "controls": [
+    {
+      "id": "tripTemp",
+      "label": "Trip Temp (°C)",
+      "type": "range",
+      "min": 40,
+      "max": 80,
+      "step": 1
+    },
+    {
+      "id": "forceTrip",
+      "label": "Force Switch Open (0=NC, 1=Open)",
+      "type": "range",
+      "min": 0,
+      "max": 1,
+      "step": 1
+    }
+  ]
+}

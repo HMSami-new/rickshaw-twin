@@ -1,0 +1,28 @@
+[wokwi]
+version = 1
+firmware = ".pio/build/esp32dev/firmware.bin"
+elf = ".pio/build/esp32dev/firmware.elf"
+
+[[chip]]
+name = "cell-18650"
+binary = "chips/cell-18650.chip.wasm"
+
+[[chip]]
+name = "tp4056"
+binary = "chips/tp4056.chip.wasm"
+
+[[chip]]
+name = "ksd9700"
+binary = "chips/ksd9700.chip.wasm"
+
+[[chip]]
+name = "discharge-load"
+binary = "chips/discharge-load.chip.wasm"
+
+[[chip]]
+name = "ina219"
+binary = "chips/ina219.chip.wasm"
+
+[[chip]]
+name = "ds18b20"
+binary = "chips/ds18b20.chip.wasm"

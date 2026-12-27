@@ -1,0 +1,350 @@
+{
+  "version": 1,
+  "author": "Smart E-Rickshaw Charging Hub (EEE 3-1 Single-Bay Prototype)",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "wokwi-text",
+      "id": "lbl_title",
+      "top": -190,
+      "left": 40,
+      "attrs": {
+        "text": "Smart E-Rickshaw Single-Bay Charging Hub (1S 18650 Prototype)"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ksd",
+      "top": -145,
+      "left": 40,
+      "attrs": {
+        "text": "KSD9700 (60°C NC)"
+      }
+    },
+    {
+      "type": "chip-ksd9700",
+      "id": "ksd1",
+      "top": -110,
+      "left": 40,
+      "attrs": {
+        "tripTemp": "60",
+        "forceTrip": "0"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_relay",
+      "top": -145,
+      "left": 270,
+      "attrs": {
+        "text": "5V 1-Ch Charging Relay"
+      }
+    },
+    {
+      "type": "wokwi-relay-module",
+      "id": "relay1",
+      "top": -110,
+      "left": 270,
+      "attrs": {
+        "transistor": "pnp"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_load",
+      "top": -145,
+      "left": 540,
+      "attrs": {
+        "text": "Discharge Load (IRLZ44N + 10Ω)"
+      }
+    },
+    {
+      "type": "chip-discharge-load",
+      "id": "load1",
+      "top": -110,
+      "left": 550,
+      "attrs": {
+        "resistance": "10"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_tp4056",
+      "top": 25,
+      "left": 40,
+      "attrs": {
+        "text": "TP4056 (6-Pad Dual Prot.)"
+      }
+    },
+    {
+      "type": "chip-tp4056",
+      "id": "tp1",
+      "top": 60,
+      "left": 40,
+      "attrs": {
+        "maxCurrent": "1000",
+        "protFault": "0"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_cell",
+      "top": 25,
+      "left": 280,
+      "attrs": {
+        "text": "18650 3.7V Li-ion Cell"
+      }
+    },
+    {
+      "type": "chip-cell-18650",
+      "id": "cell1",
+      "top": 60,
+      "left": 280,
+      "attrs": {
+        "initialSoc": "55",
+        "ambientTemp": "26",
+        "soh": "96",
+        "simSpeed": "120"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ina219",
+      "top": 25,
+      "left": 530,
+      "attrs": {
+        "text": "INA219 I2C Sensor (0x40)"
+      }
+    },
+    {
+      "type": "chip-ina219",
+      "id": "ina1",
+      "top": 60,
+      "left": 540,
+      "attrs": {
+        "shuntOhms": "0.1"
+      }
+    },
+    {
+      "type": "wokwi-text",
+      "id": "lbl_ds18b20",
+      "top": 25,
+      "left": 760,
+      "attrs": {
+        "text": "DS18B20 1-Wire Temp"
+      }
+    },
+    {
+      "type": "chip-ds18b20",
+      "id": "ds1",
+      "top": 60,
+      "left": 770,
+      "attrs": {
+        "tempOffset": "0"
+      }
+    },
+    {
+      "type": "wokwi-breadboard",
+      "id": "bb1",
+      "top": 280,
+      "left": 30,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-esp32-devkit-v1",
+      "id": "esp",
+      "top": 250,
+      "left": 760,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_pwr",
+      "top": 235,
+      "left": 115,
+      "attrs": {
+        "color": "green",
+        "label": "Power"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_chg",
+      "top": 235,
+      "left": 175,
+      "attrs": {
+        "color": "blue",
+        "label": "Charging"
+      }
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led_flt",
+      "top": 235,
+      "left": 235,
+      "attrs": {
+        "color": "red",
+        "label": "Fault"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_pwr",
+      "top": 388,
+      "left": 108,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_chg",
+      "top": 388,
+      "left": 168,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_flt",
+      "top": 388,
+      "left": 228,
+      "rotate": 90,
+      "attrs": {
+        "value": "220"
+      }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn1",
+      "top": 510,
+      "left": 300,
+      "attrs": {
+        "color": "red",
+        "label": "Start/Mode/Reset"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_btn",
+      "top": 430,
+      "left": 310,
+      "attrs": {
+        "value": "10000"
+      }
+    },
+    {
+      "type": "wokwi-buzzer",
+      "id": "bz1",
+      "top": 500,
+      "left": 430,
+      "attrs": {
+        "volume": "0.3"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_gate",
+      "top": 340,
+      "left": 445,
+      "attrs": {
+        "value": "10000"
+      }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r_1wire",
+      "top": 340,
+      "left": 535,
+      "attrs": {
+        "value": "4700"
+      }
+    }
+  ],
+  "connections": [
+    [ "esp:TX0", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX0", "$serialMonitor:TX", "", [] ],
+
+    [ "esp:VIN", "bb1:tp.50", "red", [] ],
+    [ "bb1:tp.25", "bb1:tp.26", "red", [] ],
+    [ "esp:GND.1", "bb1:tn.50", "black", [] ],
+    [ "bb1:tn.25", "bb1:tn.26", "black", [] ],
+    [ "esp:3V3", "bb1:bp.50", "orange", [] ],
+    [ "bb1:bp.25", "bb1:bp.26", "orange", [] ],
+    [ "esp:GND.2", "bb1:bn.50", "black", [] ],
+    [ "bb1:bn.25", "bb1:bn.26", "black", [] ],
+    [ "bb1:tn.1", "bb1:bn.1", "black", [] ],
+
+    [ "bb1:tp.2", "ksd1:VCC_IN", "red", [] ],
+    [ "ksd1:VCC_OUT", "relay1:COM", "red", [] ],
+    [ "ksd1:TRIP", "esp:D18", "magenta", [] ],
+    [ "relay1:VCC", "bb1:tp.8", "red", [] ],
+    [ "relay1:GND", "bb1:tn.8", "black", [] ],
+    [ "esp:D26", "relay1:IN", "purple", [] ],
+    [ "relay1:NO", "tp1:IN_PLUS", "red", [] ],
+    [ "tp1:IN_MINUS", "bb1:tn.4", "black", [] ],
+    [ "tp1:CHRG", "esp:D19", "cyan", [] ],
+    [ "tp1:STDBY", "esp:D23", "blue", [] ],
+
+    [ "tp1:B_NEG", "bb1:tn.10", "black", [] ],
+    [ "cell1:B_NEG", "bb1:tn.12", "black", [] ],
+    [ "cell1:B_POS", "tp1:B_POS", "red", [] ],
+    [ "cell1:B_POS", "ina1:V_BUS", "red", [] ],
+    [ "cell1:B_POS", "load1:B_POS", "red", [] ],
+    [ "tp1:I_CHG", "cell1:I_CHG", "gold", [] ],
+    [ "load1:I_DIS", "cell1:I_DIS", "orange", [] ],
+    [ "cell1:I_NET", "ina1:I_SENSE", "gold", [] ],
+    [ "cell1:TEMP_OUT", "ds1:TEMP_IN", "violet", [] ],
+    [ "cell1:TEMP_OUT", "ksd1:TEMP_IN", "violet", [] ],
+
+    [ "esp:D27", "bb1:45t.a", "orange", [] ],
+    [ "bb1:45t.b", "load1:GATE", "orange", [] ],
+    [ "r_gate:1", "bb1:45t.c", "gray", [] ],
+    [ "r_gate:2", "bb1:tn.36", "black", [] ],
+    [ "tp1:OUT_EN", "load1:OUT_EN", "limegreen", [] ],
+    [ "load1:GND", "bb1:tn.20", "black", [] ],
+
+    [ "ina1:VCC", "bb1:bp.35", "orange", [] ],
+    [ "ina1:GND", "bb1:bn.35", "black", [] ],
+    [ "esp:D21", "ina1:SDA", "green", [] ],
+    [ "esp:D22", "ina1:SCL", "yellow", [] ],
+
+    [ "ds1:VCC", "bb1:bp.42", "orange", [] ],
+    [ "ds1:GND", "bb1:bn.42", "black", [] ],
+    [ "esp:D4", "bb1:52t.a", "cyan", [] ],
+    [ "ds1:DQ", "bb1:52t.b", "cyan", [] ],
+    [ "r_1wire:1", "bb1:52t.c", "cyan", [] ],
+    [ "r_1wire:2", "bb1:bp.44", "orange", [] ],
+
+    [ "esp:D25", "bb1:10b.j", "green", [] ],
+    [ "r_pwr:1", "bb1:10b.h", "green", [] ],
+    [ "r_pwr:2", "bb1:10t.c", "green", [] ],
+    [ "led_pwr:A", "bb1:10t.a", "green", [] ],
+    [ "led_pwr:C", "bb1:tn.15", "black", [] ],
+
+    [ "esp:D33", "bb1:16b.j", "blue", [] ],
+    [ "r_chg:1", "bb1:16b.h", "blue", [] ],
+    [ "r_chg:2", "bb1:16t.c", "blue", [] ],
+    [ "led_chg:A", "bb1:16t.a", "blue", [] ],
+    [ "led_chg:C", "bb1:tn.18", "black", [] ],
+
+    [ "esp:D32", "bb1:22b.j", "red", [] ],
+    [ "r_flt:1", "bb1:22b.h", "red", [] ],
+    [ "r_flt:2", "bb1:22t.c", "red", [] ],
+    [ "led_flt:A", "bb1:22t.a", "red", [] ],
+    [ "led_flt:C", "bb1:tn.22", "black", [] ],
+
+    [ "esp:D13", "bb1:30b.j", "white", [] ],
+    [ "btn1:1.l", "bb1:30b.f", "white", [] ],
+    [ "r_btn:1", "bb1:30b.h", "white", [] ],
+    [ "r_btn:2", "bb1:bp.24", "orange", [] ],
+    [ "btn1:2.l", "bb1:bn.24", "black", [] ],
+
+    [ "esp:D14", "bz1:2", "yellow", [] ],
+    [ "bz1:1", "bb1:bn.30", "black", [] ]
+  ],
+  "dependencies": {}
+}

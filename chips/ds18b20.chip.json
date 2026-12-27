@@ -1,0 +1,20 @@
+{
+  "name": "DS18B20 1-Wire Temp Sensor",
+  "author": "Smart E-Rickshaw Charging Hub",
+  "pins": [
+    "VCC",
+    "GND",
+    "DQ",
+    "TEMP_IN"
+  ],
+  "controls": [
+    {
+      "id": "tempOffset",
+      "label": "Temp Offset (°C)",
+      "type": "range",
+      "min": -20,
+      "max": 40,
+      "step": 0.5
+    }
+  ]
+}

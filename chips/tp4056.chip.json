@@ -1,0 +1,32 @@
+{
+  "name": "TP4056 Charger (6-Pad Dual Prot.)",
+  "author": "Smart E-Rickshaw Charging Hub",
+  "pins": [
+    "IN_PLUS",
+    "IN_MINUS",
+    "CHRG",
+    "STDBY",
+    "OUT_EN",
+    "I_CHG",
+    "B_NEG",
+    "B_POS"
+  ],
+  "controls": [
+    {
+      "id": "maxCurrent",
+      "label": "Rprog Max Charge Current (mA)",
+      "type": "range",
+      "min": 100,
+      "max": 1000,
+      "step": 50
+    },
+    {
+      "id": "protFault",
+      "label": "Simulate DW01A Protection Fault",
+      "type": "range",
+      "min": 0,
+      "max": 1,
+      "step": 1
+    }
+  ]
+}
