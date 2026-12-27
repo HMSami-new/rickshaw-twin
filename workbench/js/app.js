@@ -26,6 +26,8 @@ let draggingEndpoint = null; // { wire, end: "from"|"to", worldPt }
 let panning = null;
 let wiringFrom = null;       // "compId:pinId"
 let wiringPoints = [];       // Intermediate waypoints while drawing a new wire
+let wiringSnapPin = null;    // Magnetic snap target pin while wiring
+let dropOffsetStep = 0;      // Staggers click-dropped components so they don't stack
 let mouseWorld = { x: 0, y: 0 };
 let btnDownInfo = null;
 
@@ -250,7 +252,9 @@ function renderBreadboardHighlight() {
   if (!hoveredBbStrip) return;
   const bb = circuit.components.find((c) => c.id === hoveredBbStrip.compId);
   if (!bb) return;
-  const pins = COMPONENT_DEFS.breadboard.pins.filter((p) => p.strip === hoveredBbStrip.strip);
+  const def = COMPONENT_DEFS[bb.type];
+  if (!def) return;
+  const pins = def.pins.filter((p) => p.strip === hoveredBbStrip.strip);
   if (!pins.length) return;
 
   const xs = pins.map((p) => bb.x + p.x);
@@ -353,13 +357,13 @@ function renderWires() {
   }
 }
 
-// Fast delegated rendering for ALL pins (component pins + all 432 real breadboard holes!)
+// Fast delegated rendering for ALL pins (component pins + all real breadboard holes!)
 function renderPins() {
   let html = "";
   for (const comp of circuit.components) {
     const def = COMPONENT_DEFS[comp.type];
     if (!def) continue;
-    const isBb = def.type === "breadboard";
+    const isBb = Boolean(def.isBoard);
 
     for (const pin of def.pins) {
       const key = `${comp.id}:${pin.id}`;
@@ -421,11 +425,13 @@ layerPins.addEventListener("mousedown", (e) => {
 function renderOverlay() {
   layerOverlay.innerHTML = "";
 
-  // 1. Live wire preview when drawing a new wire (with user's placed waypoints!)
+  // 1. Live wire preview when drawing a new wire (with magnetic snap-to-pin!)
   if (wiringFrom) {
     const p1 = getPinPosByKey(wiringFrom);
     if (p1) {
-      const pts = [p1, ...wiringPoints, { x: snap(mouseWorld.x), y: snap(mouseWorld.y) }];
+      const snapPos = wiringSnapPin ? getPinPosByKey(wiringSnapPin) : null;
+      const endPt = snapPos || { x: snap(mouseWorld.x), y: snap(mouseWorld.y) };
+      const pts = [p1, ...wiringPoints, endPt];
       const preview = document.createElementNS(SVG_NS, "path");
       preview.setAttribute("d", pointsToRoundedPath(pts));
       preview.setAttribute("fill", "none");
@@ -445,6 +451,19 @@ function renderOverlay() {
         c.setAttribute("stroke-width", "2");
         c.setAttribute("pointer-events", "none");
         layerOverlay.appendChild(c);
+      }
+
+      if (snapPos) {
+        const ring = document.createElementNS(SVG_NS, "circle");
+        ring.setAttribute("cx", snapPos.x);
+        ring.setAttribute("cy", snapPos.y);
+        ring.setAttribute("r", "9");
+        ring.setAttribute("fill", "#22c55e");
+        ring.setAttribute("fill-opacity", "0.28");
+        ring.setAttribute("stroke", "#16a34a");
+        ring.setAttribute("stroke-width", "2.4");
+        ring.setAttribute("pointer-events", "none");
+        layerOverlay.appendChild(ring);
       }
     }
   }
@@ -641,6 +660,7 @@ function onPinClick(e, pinKey) {
 function cancelWiring() {
   wiringFrom = null;
   wiringPoints = [];
+  wiringSnapPin = null;
   svg.classList.remove("wiring");
   document.getElementById("hud-hint").textContent =
     "Click any wire to bend/move it · Click pins or breadboard holes to wire · Drag parts to move";
@@ -652,7 +672,11 @@ function onComponentMouseDown(e, comp) {
   if (e.button !== 0) return;
   e.stopPropagation();
   if (wiringFrom) {
-    // Allow dropping a bend waypoint even over the breadboard body!
+    // If magnetically snapped to a nearby pin, connect directly! Otherwise drop a bend waypoint.
+    if (wiringSnapPin && wiringSnapPin !== wiringFrom) {
+      onPinClick(e, wiringSnapPin);
+      return;
+    }
     const pt = screenToWorld(e.clientX, e.clientY);
     wiringPoints.push({ x: snap(pt.x), y: snap(pt.y) });
     renderOverlay();
@@ -685,8 +709,12 @@ svg.addEventListener("mousedown", (e) => {
     if (wiringFrom) cancelWiring();
     return;
   }
-  // While wiring, clicking empty canvas drops a Tinkercad bend point!
+  // While wiring, clicking near a pin snaps & connects; clicking empty canvas drops a bend point!
   if (wiringFrom) {
+    if (wiringSnapPin && wiringSnapPin !== wiringFrom) {
+      onPinClick(e, wiringSnapPin);
+      return;
+    }
     const pt = screenToWorld(e.clientX, e.clientY);
     wiringPoints.push({ x: snap(pt.x), y: snap(pt.y) });
     renderOverlay();
@@ -740,6 +768,8 @@ window.addEventListener("mousemove", (e) => {
     view.y = panning.origY + (e.clientY - panning.startY);
     applyViewport();
   } else if (wiringFrom) {
+    const near = findNearestPinKey(mouseWorld, 14);
+    wiringSnapPin = near && near !== wiringFrom ? near : null;
     renderOverlay();
   }
 });
@@ -863,18 +893,15 @@ function openInspector(comp) {
   inspBody.innerHTML = "";
   inspCard.classList.remove("hidden");
 
-  if (comp.type === "breadboard") {
+  if (COMPONENT_DEFS[comp.type]?.isBoard) {
     const info = document.createElement("div");
     info.style.cssText = "font-size:11.5px;color:#334155;line-height:1.45;";
     info.innerHTML = `
-      <strong>Interactive 830-Point Breadboard:</strong><br/>
-      • <strong>36 numbered columns</strong> (top <code>a–e</code> tied together, bottom <code>f–j</code> tied together)<br/>
-      • <strong>Top rails:</strong> +5V (red) &amp; GND (blue)<br/>
-      • <strong>Bottom rails:</strong> +3.3V (orange) &amp; GND (blue)<br/>
-      • Hover any hole to highlight its connected strip in green! Click any hole to plug a wire in.
+      <strong>${def.name}:</strong><br/>
+      • Every vertical 5-hole column (<code>a–e</code> / <code>f–j</code>) is electrically tied together.<br/>
+      • Hover any hole to highlight its connected strip in green; click any hole to plug a wire in!
     `;
     inspBody.appendChild(info);
-    return;
   }
 
   if (comp.type === "cell_18650") {
@@ -1039,9 +1066,35 @@ function openInspector(comp) {
     inspBody.appendChild(b);
   }
 
+  // Universal action bar on EVERY component & breadboard: Rotate, Duplicate, Delete!
+  const actRow = document.createElement("div");
+  actRow.style.cssText = "display:flex;gap:5px;border-top:1px solid #e2e8f0;padding-top:8px;";
+  if (!def.isBoard) {
+    const bRot = document.createElement("button");
+    bRot.className = "insp-btn";
+    bRot.style.flex = "1";
+    bRot.textContent = "↻ Rotate";
+    bRot.onclick = () => rotateSelected();
+    actRow.appendChild(bRot);
+  }
+  const bDup = document.createElement("button");
+  bDup.className = "insp-btn";
+  bDup.style.flex = "1";
+  bDup.textContent = "📋 Duplicate";
+  bDup.onclick = () => duplicateSelected();
+  actRow.appendChild(bDup);
+
+  const bDel = document.createElement("button");
+  bDel.className = "insp-btn danger";
+  bDel.style.flex = "1";
+  bDel.textContent = "🗑️ Delete";
+  bDel.onclick = () => deleteSelected();
+  actRow.appendChild(bDel);
+  inspBody.appendChild(actRow);
+
   const info = document.createElement("div");
-  info.style.cssText = "font-size:11px;color:#64748b;border-top:1px solid #e2e8f0;padding-top:6px;";
-  info.textContent = "Tip: Press R to rotate · Del to remove · Click any wire to bend & maneuver it.";
+  info.style.cssText = "font-size:10.5px;color:#64748b;";
+  info.textContent = "Shortcuts: R = Rotate · Ctrl+D = Duplicate · Del = Delete · Ctrl+Z = Undo";
   inspBody.appendChild(info);
 }
 
@@ -1102,7 +1155,52 @@ function updateDmmReadout() {
   }
 }
 
-// ==================== Component Palette Sidebar ====================
+// ==================== Component Palette Sidebar (Click OR Drag-and-Drop!) ====================
+function spawnPaletteItem(item, worldPos = null) {
+  const def = COMPONENT_DEFS[item.type];
+  if (!def) return;
+  pushUndo();
+  let x, y;
+  if (worldPos) {
+    x = snap(worldPos.x - def.width / 2);
+    y = snap(worldPos.y - def.height / 2);
+  } else {
+    const rect = svg.getBoundingClientRect();
+    const center = screenToWorld(rect.left + rect.width * 0.45, rect.top + rect.height * 0.42);
+    const stagger = (dropOffsetStep++ % 6) * 24;
+    x = snap(center.x - def.width / 2 + stagger);
+    y = snap(center.y - def.height / 2 + stagger);
+  }
+  const newComp = {
+    id: `${item.type}_${nextIdCounter++}`,
+    type: item.type,
+    x,
+    y,
+    rot: 0,
+    props: { ...def.defaultProps, ...item.presetProps },
+  };
+  circuit.components.push(newComp);
+  selectedCompId = newComp.id;
+  selectedWireId = null;
+  openInspector(newComp);
+  renderAll();
+}
+
+// Enable dropping dragged palette items directly onto the exact cursor position on the SVG canvas!
+svg.addEventListener("dragover", (e) => {
+  e.preventDefault();
+  e.dataTransfer.dropEffect = "copy";
+});
+svg.addEventListener("drop", (e) => {
+  e.preventDefault();
+  const raw = e.dataTransfer.getData("application/x-rickshaw-part");
+  if (!raw) return;
+  try {
+    const item = JSON.parse(raw);
+    spawnPaletteItem(item, screenToWorld(e.clientX, e.clientY));
+  } catch {}
+});
+
 function buildPalette(filter = "") {
   const list = document.getElementById("palette-list");
   list.innerHTML = "";
@@ -1113,6 +1211,8 @@ function buildPalette(filter = "") {
     const def = COMPONENT_DEFS[item.type];
     const card = document.createElement("div");
     card.className = "palette-item";
+    card.draggable = true;
+    card.title = "Drag onto canvas or click to add";
     const dummyComp = { id: "prev", type: item.type, x: 0, y: 0, props: { ...def.defaultProps, ...item.presetProps } };
     card.innerHTML = `
       <div class="palette-thumb">
@@ -1123,24 +1223,11 @@ function buildPalette(filter = "") {
       <div class="palette-name">${item.label}</div>
       <div class="palette-cat">${item.sub}</div>
     `;
-    card.onclick = () => {
-      pushUndo();
-      const rect = svg.getBoundingClientRect();
-      const center = screenToWorld(rect.left + rect.width * 0.48, rect.top + rect.height * 0.42);
-      const newComp = {
-        id: `${item.type}_${nextIdCounter++}`,
-        type: item.type,
-        x: snap(center.x - def.width / 2),
-        y: snap(center.y - def.height / 2),
-        rot: 0,
-        props: { ...def.defaultProps, ...item.presetProps },
-      };
-      circuit.components.push(newComp);
-      selectedCompId = newComp.id;
-      selectedWireId = null;
-      openInspector(newComp);
-      renderAll();
-    };
+    card.addEventListener("dragstart", (e) => {
+      e.dataTransfer.setData("application/x-rickshaw-part", JSON.stringify(item));
+      e.dataTransfer.effectAllowed = "copy";
+    });
+    card.onclick = () => spawnPaletteItem(item, null);
     list.appendChild(card);
   }
 }
@@ -1275,7 +1362,28 @@ function rotateSelected() {
   renderAll();
 }
 
+function duplicateSelected() {
+  if (!selectedCompId) return;
+  const orig = circuit.components.find((x) => x.id === selectedCompId);
+  if (!orig) return;
+  pushUndo();
+  const copy = {
+    id: `${orig.type}_${nextIdCounter++}`,
+    type: orig.type,
+    x: snap(orig.x + 36),
+    y: snap(orig.y + 36),
+    rot: orig.rot || 0,
+    props: JSON.parse(JSON.stringify(orig.props || {})),
+  };
+  circuit.components.push(copy);
+  selectedCompId = copy.id;
+  selectedWireId = null;
+  openInspector(copy);
+  renderAll();
+}
+
 document.getElementById("btn-rotate").onclick = rotateSelected;
+document.getElementById("btn-duplicate").onclick = duplicateSelected;
 document.getElementById("btn-delete").onclick = deleteSelected;
 document.getElementById("btn-undo").onclick = undo;
 document.getElementById("btn-fit").onclick = fitToScreen;
@@ -1626,7 +1734,10 @@ window.addEventListener("keydown", (e) => {
   } else if (e.key === "Delete" || e.key === "Backspace") deleteSelected();
   else if (e.key === "r" || e.key === "R") rotateSelected();
   else if (e.key === "f" || e.key === "F") fitToScreen();
-  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
+  else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "d") {
+    e.preventDefault();
+    duplicateSelected();
+  } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "z") {
     e.preventDefault();
     undo();
   }

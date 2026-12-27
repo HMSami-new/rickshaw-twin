@@ -54,34 +54,94 @@ export const BB_ROWS_Y = {
 };
 export const BB_FULL_HEIGHT = 282;
 
-function buildBreadboardPins() {
+function buildBreadboardPins(cols = BB_COLS, hasRails = true) {
   const pins = [];
-  // Power rail holes (18 evenly spaced holes per rail, aligned with columns 1,3,5..35)
-  for (let i = 0; i < 18; i++) {
-    const colIdx = i * 2;
-    const x = BB_START_X + colIdx * BB_PITCH;
-    const n = i + 1;
-    pins.push({ id: `tp${n}`, label: `Top +5V Rail (#${n})`, x, y: BB_ROWS_Y.tp, strip: "tp" });
-    pins.push({ id: `tn${n}`, label: `Top GND Rail (#${n})`, x, y: BB_ROWS_Y.tn, strip: "tn" });
-    pins.push({ id: `bp${n}`, label: `Bottom +3.3V Rail (#${n})`, x, y: BB_ROWS_Y.bp, strip: "bp" });
-    pins.push({ id: `bn${n}`, label: `Bottom GND Rail (#${n})`, x, y: BB_ROWS_Y.bn, strip: "bn" });
+  if (hasRails) {
+    const railCount = Math.floor(cols / 2);
+    for (let i = 0; i < railCount; i++) {
+      const colIdx = i * 2;
+      const x = BB_START_X + colIdx * BB_PITCH;
+      const n = i + 1;
+      pins.push({ id: `tp${n}`, label: `Top +5V Rail (#${n})`, x, y: BB_ROWS_Y.tp, strip: "tp" });
+      pins.push({ id: `tn${n}`, label: `Top GND Rail (#${n})`, x, y: BB_ROWS_Y.tn, strip: "tn" });
+      pins.push({ id: `bp${n}`, label: `Bottom +3.3V Rail (#${n})`, x, y: BB_ROWS_Y.bp, strip: "bp" });
+      pins.push({ id: `bn${n}`, label: `Bottom GND Rail (#${n})`, x, y: BB_ROWS_Y.bn, strip: "bn" });
+    }
   }
-  // Main terminal strip holes: columns 1..36, rows a..e (top) & f..j (bottom)
+  const yOffset = hasRails ? 0 : -44;
   const topLetters = ["a", "b", "c", "d", "e"];
   const botLetters = ["f", "g", "h", "i", "j"];
-  for (let c = 1; c <= BB_COLS; c++) {
+  for (let c = 1; c <= cols; c++) {
     const x = BB_START_X + (c - 1) * BB_PITCH;
     for (const r of topLetters) {
-      pins.push({ id: `r${c}${r}`, label: `Breadboard Col ${c} Row ${r.toUpperCase()} (a–e tied)`, x, y: BB_ROWS_Y[r], strip: `t${c}` });
+      pins.push({ id: `r${c}${r}`, label: `Col ${c} Row ${r.toUpperCase()} (a–e tied)`, x, y: BB_ROWS_Y[r] + yOffset, strip: `t${c}` });
     }
     for (const r of botLetters) {
-      pins.push({ id: `r${c}${r}`, label: `Breadboard Col ${c} Row ${r.toUpperCase()} (f–j tied)`, x, y: BB_ROWS_Y[r], strip: `b${c}` });
+      pins.push({ id: `r${c}${r}`, label: `Col ${c} Row ${r.toUpperCase()} (f–j tied)`, x, y: BB_ROWS_Y[r] + yOffset, strip: `b${c}` });
     }
   }
   return pins;
 }
 
-const BREADBOARD_PINS = buildBreadboardPins();
+function renderBreadboardSvg(cols, hasRails, titleText) {
+  const width = BB_START_X * 2 + (cols - 1) * BB_PITCH;
+  const yOff = hasRails ? 0 : -44;
+  const height = hasRails ? BB_FULL_HEIGHT : 196;
+
+  let labels = "";
+  for (let c = 1; c <= cols; c++) {
+    if (c === 1 || c % 5 === 0 || c === cols) {
+      const x = BB_START_X + (c - 1) * BB_PITCH;
+      labels += `<text x="${x}" y="${51 + yOff}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${c}</text>`;
+      labels += `<text x="${x}" y="${236 + yOff}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${c}</text>`;
+    }
+  }
+  const letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
+  for (const l of letters) {
+    const y = BB_ROWS_Y[l] + yOff + 3;
+    labels += `<text x="26" y="${y}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${l}</text>`;
+    labels += `<text x="${width - 26}" y="${y}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${l}</text>`;
+  }
+
+  let stripes = "";
+  for (let c = 1; c <= cols; c += 2) {
+    const x = BB_START_X + (c - 1) * BB_PITCH - 9;
+    stripes += `<rect x="${x}" y="${53 + yOff}" width="18" height="77" rx="2" fill="#f8fafc"/>`;
+    stripes += `<rect x="${x}" y="${151 + yOff}" width="18" height="77" rx="2" fill="#f8fafc"/>`;
+  }
+
+  const railsSvg = hasRails
+    ? `
+      <line x1="36" y1="11" x2="${width - 36}" y2="11" stroke="#dc2626" stroke-width="2.2"/>
+      <line x1="36" y1="41" x2="${width - 36}" y2="41" stroke="#2563eb" stroke-width="2.2"/>
+      <text x="18" y="21" text-anchor="middle" fill="#dc2626" font-size="11" font-weight="900">+</text>
+      <text x="18" y="37" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="900">−</text>
+      <text x="${width - 18}" y="21" text-anchor="middle" fill="#dc2626" font-size="9" font-weight="800">5V</text>
+      <text x="${width - 18}" y="37" text-anchor="middle" fill="#2563eb" font-size="8" font-weight="800">GND</text>
+
+      <line x1="36" y1="241" x2="${width - 36}" y2="241" stroke="#ea580c" stroke-width="2.2"/>
+      <line x1="36" y1="271" x2="${width - 36}" y2="271" stroke="#2563eb" stroke-width="2.2"/>
+      <text x="18" y="251" text-anchor="middle" fill="#ea580c" font-size="11" font-weight="900">+</text>
+      <text x="18" y="267" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="900">−</text>
+      <text x="${width - 18}" y="251" text-anchor="middle" fill="#ea580c" font-size="8" font-weight="800">3.3V</text>
+      <text x="${width - 18}" y="267" text-anchor="middle" fill="#2563eb" font-size="8" font-weight="800">GND</text>
+    `
+    : "";
+
+  return `
+    <rect x="0" y="0" width="${width}" height="${height}" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" filter="url(#drop-shadow)"/>
+    <rect x="6" y="6" width="${width - 12}" height="${height - 12}" rx="7" fill="#fefefe" stroke="#e2e8f0" stroke-width="1"/>
+    ${stripes}
+    ${railsSvg}
+    <rect x="38" y="${136 + yOff}" width="${width - 76}" height="12" rx="4" fill="#e2e8f0" stroke="#cbd5e1"/>
+    <text x="${width / 2}" y="${145 + yOff}" text-anchor="middle" fill="#64748b" font-size="7.5" font-weight="700" letter-spacing="0.8">${titleText}</text>
+    ${labels}
+  `;
+}
+
+const BREADBOARD_PINS = buildBreadboardPins(36, true);
+const BREADBOARD_HALF_PINS = buildBreadboardPins(18, true);
+const BREADBOARD_MINI_PINS = buildBreadboardPins(10, false);
 
 // Map for O(1) pin lookup per component type
 function resistorBands(ohms) {
@@ -102,66 +162,43 @@ function fmtOhms(ohms) {
 export const COMPONENT_DEFS = {
   breadboard: {
     type: "breadboard",
-    name: "830-Point Breadboard",
-    category: "Prototyping",
+    name: "830-Point Full Breadboard",
+    category: "Breadboards",
     width: BB_WIDTH,
     height: BB_FULL_HEIGHT,
     pins: BREADBOARD_PINS,
     defaultProps: {},
     isBoard: true,
     render() {
-      let labels = "";
-      // Column numbers (1, 5, 10, 15, 20, 25, 30, 35)
-      for (let c = 1; c <= BB_COLS; c++) {
-        if (c === 1 || c % 5 === 0) {
-          const x = BB_START_X + (c - 1) * BB_PITCH;
-          labels += `<text x="${x}" y="51" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${c}</text>`;
-          labels += `<text x="${x}" y="236" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${c}</text>`;
-        }
-      }
-      // Row letters (a..e, f..j) on both left & right edges
-      const letters = ["a", "b", "c", "d", "e", "f", "g", "h", "i", "j"];
-      for (const l of letters) {
-        const y = BB_ROWS_Y[l] + 3;
-        labels += `<text x="28" y="${y}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${l}</text>`;
-        labels += `<text x="${BB_WIDTH - 28}" y="${y}" text-anchor="middle" fill="#64748b" font-size="8.5" font-weight="700" font-family="monospace">${l}</text>`;
-      }
-      // Subtle column guide bands every 5 columns for easy counting
-      let stripes = "";
-      for (let c = 1; c <= BB_COLS; c += 2) {
-        const x = BB_START_X + (c - 1) * BB_PITCH - 9;
-        stripes += `<rect x="${x}" y="53" width="18" height="77" rx="2" fill="#f8fafc"/>`;
-        stripes += `<rect x="${x}" y="151" width="18" height="77" rx="2" fill="#f8fafc"/>`;
-      }
+      return renderBreadboardSvg(36, true, "830-POINT FULL BREADBOARD · HOVER ANY HOLE TO SEE TIED STRIP");
+    },
+  },
 
-      return `
-        <!-- Breadboard ABS Plastic Body -->
-        <rect x="0" y="0" width="${BB_WIDTH}" height="${BB_FULL_HEIGHT}" rx="10" fill="#ffffff" stroke="#cbd5e1" stroke-width="2" filter="url(#drop-shadow)"/>
-        <rect x="6" y="6" width="${BB_WIDTH - 12}" height="${BB_FULL_HEIGHT - 12}" rx="7" fill="#fefefe" stroke="#e2e8f0" stroke-width="1"/>
-        ${stripes}
+  breadboard_half: {
+    type: "breadboard_half",
+    name: "400-Point Half Breadboard",
+    category: "Breadboards",
+    width: BB_START_X * 2 + (18 - 1) * BB_PITCH,
+    height: BB_FULL_HEIGHT,
+    pins: BREADBOARD_HALF_PINS,
+    defaultProps: {},
+    isBoard: true,
+    render() {
+      return renderBreadboardSvg(18, true, "400-POINT HALF BREADBOARD");
+    },
+  },
 
-        <!-- Top Power Rails (+5V Red / GND Blue) -->
-        <line x1="36" y1="11" x2="${BB_WIDTH - 36}" y2="11" stroke="#dc2626" stroke-width="2.2"/>
-        <line x1="36" y1="41" x2="${BB_WIDTH - 36}" y2="41" stroke="#2563eb" stroke-width="2.2"/>
-        <text x="18" y="21" text-anchor="middle" fill="#dc2626" font-size="11" font-weight="900">+</text>
-        <text x="18" y="37" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="900">−</text>
-        <text x="${BB_WIDTH - 18}" y="21" text-anchor="middle" fill="#dc2626" font-size="9" font-weight="800">5V</text>
-        <text x="${BB_WIDTH - 18}" y="37" text-anchor="middle" fill="#2563eb" font-size="8" font-weight="800">GND</text>
-
-        <!-- Center DIP IC Channel -->
-        <rect x="38" y="136" width="${BB_WIDTH - 76}" height="12" rx="4" fill="#e2e8f0" stroke="#cbd5e1"/>
-        <text x="${BB_WIDTH / 2}" y="145" text-anchor="middle" fill="#64748b" font-size="8" font-weight="700" letter-spacing="1.2">830-POINT SOLDERLESS BREADBOARD · HOVER ANY HOLE TO SEE TIED STRIP</text>
-
-        <!-- Bottom Power Rails (+3.3V Orange / GND Blue) -->
-        <line x1="36" y1="241" x2="${BB_WIDTH - 36}" y2="241" stroke="#ea580c" stroke-width="2.2"/>
-        <line x1="36" y1="271" x2="${BB_WIDTH - 36}" y2="271" stroke="#2563eb" stroke-width="2.2"/>
-        <text x="18" y="251" text-anchor="middle" fill="#ea580c" font-size="11" font-weight="900">+</text>
-        <text x="18" y="267" text-anchor="middle" fill="#2563eb" font-size="12" font-weight="900">−</text>
-        <text x="${BB_WIDTH - 18}" y="251" text-anchor="middle" fill="#ea580c" font-size="8" font-weight="800">3.3V</text>
-        <text x="${BB_WIDTH - 18}" y="267" text-anchor="middle" fill="#2563eb" font-size="8" font-weight="800">GND</text>
-
-        ${labels}
-      `;
+  breadboard_mini: {
+    type: "breadboard_mini",
+    name: "170-Point Mini Breadboard",
+    category: "Breadboards",
+    width: BB_START_X * 2 + (10 - 1) * BB_PITCH,
+    height: 196,
+    pins: BREADBOARD_MINI_PINS,
+    defaultProps: {},
+    isBoard: true,
+    render() {
+      return renderBreadboardSvg(10, false, "170-PT MINI BOARD");
     },
   },
 
@@ -684,21 +721,34 @@ export const COMPONENT_DEFS = {
 };
 
 export const PALETTE_ITEMS = [
+  // Breadboards of your choice!
+  { type: "breadboard", label: "830-Pt Breadboard", sub: "Full + Power Rails", presetProps: {} },
+  { type: "breadboard_half", label: "400-Pt Breadboard", sub: "Half + Power Rails", presetProps: {} },
+  { type: "breadboard_mini", label: "170-Pt Mini Board", sub: "Compact 10-Col", presetProps: {} },
+  // Optional & Core BOM Modules
   { type: "oled", label: '0.96" OLED Display', sub: "I2C SSD1306", presetProps: {} },
   { type: "relay", label: "5V 1-Ch Relay", sub: "Option B Switch", presetProps: { activeHigh: true } },
+  { type: "cell_18650", label: "18650 Li-ion Cell", sub: "3.7V 2600mAh", presetProps: { soc: 60, ambientTemp: 26, soh: 96, simSpeed: 120, capacityMah: 2600 } },
+  { type: "tp4056", label: "TP4056 Charger", sub: "6-Pad Dual Prot.", presetProps: { maxCurrentMa: 1000, protFault: false } },
+  { type: "ina219", label: "INA219 Sensor", sub: "I2C V/I 0.1Ω", presetProps: { address: "0x40", shuntOhms: 0.1 } },
+  { type: "ds18b20", label: "DS18B20 Probe", sub: "1-Wire Temp", presetProps: { tempOffset: 0 } },
+  { type: "esp32", label: "ESP32 DevKit V1", sub: "30-Pin Controller", presetProps: { smartSocCutoff: 80, overheatCutoffC: 50, dischargeCutoffV: 3.1 } },
+  { type: "dc_5v", label: "5V 2A Supply", sub: "DC Barrel Jack", presetProps: { voltage: 5.0, enabled: true } },
+  { type: "mosfet", label: "IRLZ44N MOSFET", sub: "3.3V Logic", presetProps: { rdsOn: 0.025 } },
+  { type: "load_resistor", label: "10 Ω 10 W Load", sub: "Ceramic Dummy", presetProps: { resistance: 10 } },
+  { type: "ksd9700", label: "KSD9700 60°C", sub: "Thermal NC", presetProps: { tripTemp: 60, forceTrip: false } },
+  { type: "fuse", label: "Inline Fuse 2A", sub: "Overcurrent", presetProps: { ratingA: 2.0, blown: false } },
+  // UI & Passives
   { type: "led", label: "Green LED", sub: "Indicator", presetProps: { color: "green", label: "LED" } },
   { type: "led", label: "Blue LED", sub: "Indicator", presetProps: { color: "blue", label: "LED" } },
   { type: "led", label: "Red LED", sub: "Alert", presetProps: { color: "red", label: "Fault" } },
   { type: "led", label: "Yellow LED", sub: "Warning", presetProps: { color: "yellow", label: "Warn" } },
   { type: "resistor", label: "220 Ω Resistor", sub: "LED Limiter", presetProps: { ohms: 220 } },
+  { type: "resistor", label: "1 kΩ Resistor", sub: "General", presetProps: { ohms: 1000 } },
   { type: "resistor", label: "4.7 kΩ Resistor", sub: "1-Wire Pull-up", presetProps: { ohms: 4700 } },
   { type: "resistor", label: "10 kΩ Resistor", sub: "Pull-up / Down", presetProps: { ohms: 10000 } },
-  { type: "load_resistor", label: "10 Ω 10 W Load", sub: "Ceramic Dummy", presetProps: { resistance: 10 } },
-  { type: "fuse", label: "Inline Fuse 2A", sub: "Overcurrent", presetProps: { ratingA: 2.0, blown: false } },
   { type: "pushbutton", label: "Push Button", sub: "Tactile Switch", presetProps: { label: "Btn" } },
   { type: "buzzer", label: "5V Buzzer", sub: "Audio Alert", presetProps: {} },
-  { type: "mosfet", label: "IRLZ44N MOSFET", sub: "3.3V Logic", presetProps: { rdsOn: 0.025 } },
-  { type: "ksd9700", label: "KSD9700 60°C", sub: "Thermal NC", presetProps: { tripTemp: 60, forceTrip: false } },
 ];
 
 // Fast O(1) pin lookup cache

@@ -25,6 +25,10 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 12a9 9 0 1 1-3-6.7L21 8"/><path d="M21 3v5h-5"/></svg>
           <span>Rotate</span>
         </button>
+        <button id="btn-duplicate" class="icon-btn" title="Duplicate Selected Component (Ctrl+D)">
+          <span>📋</span>
+          <span>Duplicate</span>
+        </button>
         <button id="btn-delete" class="icon-btn danger" title="Delete Selected (Del)">
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6M14 11v6"/><path d="M9 6V4h6v2"/></svg>
           <span>Delete</span>
@@ -294,7 +298,7 @@
       </div>
       <div id="palette-list" class="palette-list"></div>
       <div class="palette-footer">
-        Click any component to drop it onto the workbench, then click pins to wire it in!
+        <strong>Drag &amp; drop</strong> or <strong>click</strong> any breadboard or part to add it. Click pins/holes to wire, or select &amp; press <strong>Del</strong> to delete.
       </div>
     </aside>
   </div>

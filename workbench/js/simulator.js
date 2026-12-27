@@ -6,7 +6,8 @@ import { Esp32Vm, DEFAULT_ESP32_CODE } from "./esp32_runner.js";
 const ESP32_GPIO_NUMS = [2, 4, 13, 14, 15, 18, 19, 21, 22, 23, 25, 26, 27, 32, 33];
 
 function applyBreadboardInternals(net, comp) {
-  const def = COMPONENT_DEFS.breadboard;
+  const def = COMPONENT_DEFS[comp.type];
+  if (!def) return;
   const firstByStrip = new Map();
   for (const p of def.pins) {
     if (!p.strip) continue;
@@ -351,7 +352,7 @@ export class HubSimulator {
     const net = new Netlist();
     for (const w of wires) net.union(w.from, w.to);
     for (const c of comps) {
-      if (c.type === "breadboard") applyBreadboardInternals(net, c);
+      if (COMPONENT_DEFS[c.type]?.isBoard) applyBreadboardInternals(net, c);
       else if (c.type === "esp32") {
         net.union(`${c.id}:GND1`, `${c.id}:GND2`);
         net.union(`${c.id}:GND2`, `${c.id}:GND3`);
@@ -474,7 +475,7 @@ export class HubSimulator {
     const liveNet = new Netlist();
     for (const w of wires) liveNet.union(w.from, w.to);
     for (const c of comps) {
-      if (c.type === "breadboard") applyBreadboardInternals(liveNet, c);
+      if (COMPONENT_DEFS[c.type]?.isBoard) applyBreadboardInternals(liveNet, c);
       else if (c.type === "esp32") {
         liveNet.union(`${c.id}:GND1`, `${c.id}:GND2`);
         liveNet.union(`${c.id}:GND2`, `${c.id}:GND3`);
